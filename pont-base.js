@@ -19,6 +19,10 @@
             chrome.storage.local.get({ [CLE_COLLECTE]: null, [CLE_FUSION_LOCALE]: null }, it => repondre(m.id, it));
             return;
         }
+        if (m.type === 'lire-config') {
+            chrome.storage.sync.get({ president: 'Daniele Roppolo', presidentSuppleant: 'Annick Clerc Bérod' }, it => repondre(m.id, it));
+            return;
+        }
         if (m.type === 'fusion-faite') {
             chrome.storage.local.set({ [CLE_FUSION_LOCALE]: String(m.maj || new Date().toISOString()) }, () => repondre(m.id, { ok: true }));
             return;
@@ -31,6 +35,7 @@
     });
 
     chrome.storage.onChanged.addListener((ch, zone) => {
+        if (zone === 'sync' && (ch.president || ch.presidentSuppleant)) window.postMessage({ source: 'animex-pont', type: 'config-maj' }, '*');
         if (zone === 'local' && ch[CLE_COLLECTE]) window.postMessage({ source: 'animex-pont', type: 'collecte-maj' }, '*');
     });
 

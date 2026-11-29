@@ -43,6 +43,7 @@ const COLONNES = [
   { k: 'ceaLe', t: 'CEA le', g: 'Commission (CEA)', date: 1, src: 'animex' },
   { k: 'comm1', t: '1er comm.', g: 'Commission (CEA)', src: 'animex' },
   { k: 'comm2', t: '2ème comm.', g: 'Commission (CEA)', src: 'animex' },
+  { k: 'president', t: 'Président', g: 'Commission (CEA)', src: 'animex' },
   { k: 'qCea', t: 'Q CEA O/N', g: 'Commission (CEA)', src: 'animex' },
   { k: 'ceaQ1', t: 'CEA Q1', g: 'Commission (CEA)', date: 1, src: 'animex' },
   { k: 'ceaR1', t: 'CEA R1', g: 'Commission (CEA)', date: 1, src: 'animex' },
@@ -105,6 +106,10 @@ const Pont = (() => {
   }
   return { demander, verifier, ecouter: f => ecouteurs.push(f), get dispo() { return dispo; } };
 })();
+let configExtension = { president: 'Daniele Roppolo', presidentSuppleant: 'Annick Clerc Bérod' };
+async function lireConfigExtension() {
+  try { if (await Pont.verifier()) configExtension = Object.assign(configExtension, await Pont.demander('lire-config')); } catch { /* valeurs par défaut */ }
+}
 const MSG_SANS_PONT = "Extension Animex Toolkit non détectée : installez-la et, dans chrome://extensions → Détails, activez « Autoriser l'accès aux URL de fichier », puis rechargez cette page.";
 const CLE_COLLECTE = 'licencesAnimex';
 const CLE_FUSION_LOCALE = 'licencesDerniereFusion';
@@ -304,8 +309,15 @@ function versColonnes(d) {
   }
   if (Array.isArray(d.historique) && d.historique.length) Object.assign(v, colonnesHistorique(d.historique));
   if (Array.isArray(d.commission) && d.commission.length) {
-    v.comm1 = d.commission[0];
-    v.comm2 = d.commission.slice(1).join(', ');
+    // Président (réglé dans l'extension) : lui s'il est membre, sinon son remplaçant ;
+    // il n'est pas compté parmi les commissaires désignés.
+    const memeNom = (a, b) => a && b && normal(a) === normal(b);
+    const { president, presidentSuppleant } = configExtension;
+    const pres = d.commission.find(n => memeNom(n, president)) || d.commission.find(n => memeNom(n, presidentSuppleant)) || '';
+    if (pres) v.president = pres;
+    const comms = d.commission.filter(n => n !== pres);
+    v.comm1 = comms[0] || '';
+    v.comm2 = comms.slice(1).join(', ');
   }
   if (d.autorisation && !d.autorisation.erreur) {
     const ch = d.autorisation.charges || [];
@@ -826,6 +838,7 @@ $('#btnChanger').addEventListener('click', async () => {
 
 // Collecte terminée pendant que la page est ouverte → fusion directe
 Pont.ecouter(m => {
+  if (m.type === 'config-maj') lireConfigExtension().then(() => fusionnerAnimex());
   if (m.type === 'collecte-maj') { clearTimeout(_minuteurFusion); _minuteurFusion = setTimeout(() => fusionnerAnimex({ silencieux: true }), 1500); }
 });
 let _minuteurFusion = null;
@@ -836,5 +849,6 @@ let _minuteurFusion = null;
   if (!h) { afficherConnexion('aucun'); etatFichier('non configuré', true); return; }
   fichier = h;
   etatFichier('connexion…');
+  await lireConfigExtension();
   await connecter(h, false);
 })();

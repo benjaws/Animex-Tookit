@@ -52,7 +52,7 @@ Mise en place, une fois par poste :
 Fonctions :
 - Sur Animex, page « Applications for animal experiments » : 📥 Collecter les licences, puis 📂 Base pour les écrire dans le fichier. 1 appel / 5 s, 100 appels max par clic ; seules les demandes modifiées sont relues.
 - Colonnes Animex : numéros, type, intercantonale, titre, institut, animaleries, directeur, DG, espèces, nombres d'animaux, statut, décision, validité, charges DAVI (si vide).
-- Historique des statuts (Versions) → Soumis le, Reçu le, collaboratrice (si vide), révision, Q1-Q3/R1-R2 (avant la CEA), CEA le, CEA Q/R (après ; plusieurs renvois dans un même round → le dernier), 1er/2ème comm. (onglet Commission, rôle CM), Préavis le, Date décision (Approved on hold).
+- Historique des statuts (Versions) → Soumis le, Reçu le, collaboratrice (si vide), révision, Q1-Q3/R1-R2 (avant la CEA), CEA le, CEA Q/R (après ; plusieurs renvois dans un même round → le dernier), 1er/2ème comm. (onglet Commission, rôle CM, hors président), Président (réglé dans les options : le président s'il est membre, sinon son remplaçant), Préavis le, Date décision (Approved on hold).
 - Filtres sous chaque en-tête comme dans Excel (texte, menus, « >01.01.2026 », « >10 »).
 - Nouvelle ligne : taper le n° cantonal ou national puis Tab → la page demande la licence à un onglet Animex connecté.
 - Plusieurs personnes en même temps : chaque champ est horodaté, fusion champ par champ à l'enregistrement, relecture du fichier toutes les 15 s.

@@ -23,6 +23,8 @@ function saveOptions() {
     hideType: hideType
     ,enableAutoCopy: enableAutoCopy
     ,commissairesListe: document.getElementById('commissairesListe').value
+    ,president: document.getElementById('president').value.trim()
+    ,presidentSuppleant: document.getElementById('presidentSuppleant').value.trim()
     ,ntfyTopic: document.getElementById('ntfyTopic').value.trim()
     ,ntfyServeur: document.getElementById('ntfyServeur').value.trim()
   }, () => {
@@ -42,7 +44,11 @@ function restoreOptions() {
     ,ntfyTopic: ''
     ,ntfyServeur: ''
     ,commissairesListe: ''
+    ,president: 'Daniele Roppolo'
+    ,presidentSuppleant: 'Annick Clerc Bérod'
   }, (items) => {
+    document.getElementById('president').value = items.president;
+    document.getElementById('presidentSuppleant').value = items.presidentSuppleant;
     document.getElementById('commissairesListe').value = items.commissairesListe;
     document.getElementById('ntfyTopic').value = items.ntfyTopic;
     document.getElementById('ntfyServeur').value = items.ntfyServeur;
