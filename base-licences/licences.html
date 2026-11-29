@@ -4,70 +4,100 @@
 <meta charset="utf-8">
 <meta name="animex-licences-base" content="1">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Base des licences – Animex Toolkit</title>
+<title>Licences · Animex</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐭</text></svg>">
 <link rel="stylesheet" href="licences.css">
 </head>
 <body>
-<header>
-  <h1>🐭 Base des licences</h1>
-  <div class="outils">
-    <input id="recherche" type="search" placeholder="Rechercher (n°, titre, institut, personne…)">
-    <select id="filtre">
-      <option value="toutes">Toutes</option>
+<header class="entete">
+  <div class="entete-haut">
+    <div class="marque">
+      <span class="logo" aria-hidden="true">🐭</span>
+      <div>
+        <h1>Licences</h1>
+        <div class="sous-titre"><span id="etatFichier"></span></div>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="btnFusion" class="fantome" title="Reprendre les dernières données collectées sur Animex">↻ Animex</button>
+      <button id="btnImporter" class="fantome" title="Coller depuis Excel">Importer Excel</button>
+      <div class="menu-export">
+        <button id="btnExportCsv" class="fantome" title="Télécharger les lignes affichées pour Excel">Export CSV</button>
+        <button id="btnSauver" class="fantome" title="Télécharger une copie complète de la base (JSON)">Copie</button>
+      </div>
+      <button id="btnAjouter" class="primaire">＋ Licence</button>
+    </div>
+  </div>
+
+  <div id="stats" class="stats"></div>
+
+  <div class="barre">
+    <label class="recherche">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 3a5.5 5.5 0 1 0 3.4 9.8l3.6 3.7 1.1-1.1-3.7-3.6A5.5 5.5 0 0 0 8.5 3zm0 1.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg>
+      <input id="recherche" type="search" placeholder="Rechercher un n°, un titre, un institut, une personne…">
+    </label>
+    <select id="filtre" aria-label="Filtre rapide">
+      <option value="toutes">Toutes les licences</option>
       <option value="encours">En cours (sans décision)</option>
       <option value="autorisees">Autorisées</option>
       <option value="echeance">Fin de validité &lt; 3 mois</option>
       <option value="action">Avec une action</option>
     </select>
-    <label class="bascule"><input type="checkbox" id="toutesColonnes"> Toutes les colonnes</label>
-    <button id="btnEffacerFiltres" class="petit" hidden>✕ Effacer les filtres</button>
-    <button id="btnAjouter">＋ Ligne</button>
-    <button id="btnFusion" title="Reprendre les dernières données collectées sur Animex">🔄 Animex</button>
-    <button id="btnImporter" title="Coller depuis Excel">📋 Importer Excel</button>
-    <button id="btnExportCsv">⬇ Excel (CSV)</button>
-    <button id="btnSauver" title="Télécharger une copie de la base (JSON)">💾 Copie</button>
-  </div>
-  <div class="ligne-etat">
-    <span id="etatFichier"></span>
-    <button id="btnChanger" class="petit" title="Choisir un autre fichier de base">Changer de fichier</button>
-    <label class="initiales">Vos initiales <input id="initiales" maxlength="8" placeholder="ex. BBJ"></label>
+    <label class="interrupteur"><input type="checkbox" id="toutesColonnes"><span></span> Toutes les colonnes</label>
+    <button id="btnEffacerFiltres" class="lien" hidden>Effacer les filtres</button>
+    <span class="espace"></span>
     <span id="bandeau"></span>
   </div>
 </header>
 
 <main>
-  <section id="connexion" hidden>
-    <h2>📁 Base partagée</h2>
+  <section id="connexion" class="carte-connexion" hidden>
+    <div class="logo grand" aria-hidden="true">🗂️</div>
+    <h2>Base partagée</h2>
     <p id="connexionTexte"></p>
-    <p>
-      <button id="btnAutoriser" class="primaire" hidden>🔓 Ouvrir la base</button>
-      <button id="btnChoisir">Choisir le fichier existant…</button>
+    <div class="boutons">
+      <button id="btnAutoriser" class="primaire" hidden>Ouvrir la base</button>
+      <button id="btnChoisir" class="primaire">Choisir le fichier existant…</button>
       <button id="btnCreer">Créer une nouvelle base…</button>
-    </p>
-    <p class="aide">La base est un fichier <code>.json</code> unique, à mettre dans un dossier partagé (lecteur réseau, Teams/OneDrive synchronisé…). Chaque poste choisit ce même fichier une fois. Les modifications de chacun y sont fusionnées champ par champ.</p>
+    </div>
+    <p class="aide">La base est un fichier <code>.json</code> unique dans un dossier partagé. Chaque poste choisit ce même fichier une fois ; les modifications de chacun y sont fusionnées champ par champ.</p>
   </section>
+
   <div class="tableau-cadre"><table id="tableau"><thead></thead><tbody></tbody></table></div>
-  <p id="vide" hidden>Base vide. Cliquez sur <b>📋 Importer Excel</b> pour reprendre votre fichier, ou sur <b>🔄 Animex</b> après une collecte.</p>
+  <div id="vide" class="etat-vide" hidden>
+    <div class="logo grand" aria-hidden="true">📭</div>
+    <p><b>La base est vide.</b></p>
+    <p>Importez votre Excel avec <b>Importer Excel</b>, ou faites une collecte sur Animex puis <b>↻ Animex</b>.</p>
+  </div>
 </main>
 
+<footer class="pied">
+  <button id="btnChanger" class="lien" title="Choisir un autre fichier de base">Changer de fichier</button>
+  <label class="initiales">Vos initiales <input id="initiales" maxlength="8" placeholder="BBJ"></label>
+</footer>
+
+<div id="voile" hidden></div>
 <aside id="panneau" hidden>
   <div class="panneau-tete">
-    <h2 id="panneauTitre"></h2>
-    <button id="btnFermer" title="Fermer (Échap)">✕</button>
+    <div>
+      <div class="sur-titre">Licence</div>
+      <h2 id="panneauTitre"></h2>
+    </div>
+    <button id="btnFermer" class="icone" title="Fermer (Échap)" aria-label="Fermer">✕</button>
   </div>
   <div class="panneau-actions">
     <button id="btnRemplirAnimex" class="primaire">🔎 Remplir depuis Animex</button>
-    <span class="aide">Nouvelle ligne : tapez le n° cantonal ou national puis Tab, la recherche part toute seule (onglet Animex connecté requis).</span>
+    <span class="aide">Nouvelle licence : tapez le n° cantonal ou national puis Tab.</span>
   </div>
-  <p class="legende"><span class="pastille">Animex</span> = rempli par la collecte, réécrit à chaque mise à jour. <span class="pastille vide">Animex si vide</span> = rempli seulement si la case est vide.</p>
+  <p class="legende"><span class="pastille">Animex</span> réécrit à chaque collecte · <span class="pastille vide">Animex si vide</span> rempli seulement si la case est vide</p>
   <form id="formulaire" autocomplete="off"></form>
   <div class="panneau-pied">
-    <button id="btnSupprimer" class="danger">Supprimer cette ligne</button>
+    <button id="btnSupprimer" class="danger">Supprimer cette licence</button>
   </div>
 </aside>
 
 <dialog id="dlgImport">
-  <h2>📋 Importer depuis Excel</h2>
+  <h2>Importer depuis Excel</h2>
   <ol>
     <li>Dans Excel, sélectionnez tout le tableau <b>avec la ligne d'en-têtes</b> (Ctrl+A), puis Ctrl+C.</li>
     <li>Collez ici (Ctrl+V).</li>
@@ -75,7 +105,7 @@
   <textarea id="zoneImport" placeholder="Collez ici…"></textarea>
   <p id="apercuImport"></p>
   <div class="dlg-pied">
-    <button id="btnAnnulerImport">Annuler</button>
+    <button id="btnAnnulerImport" class="fantome">Annuler</button>
     <button id="btnValiderImport" class="primaire" disabled>Importer</button>
   </div>
 </dialog>

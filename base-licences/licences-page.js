@@ -552,6 +552,27 @@ function afficher() {
   }).join('') + '</tr>').join('');
   $('#vide').hidden = !fichier || base.lignes.some(l => !l._supprime);
   majCompteur(lignes.length);
+  afficherStats();
+}
+
+/** Compteurs en tête de page ; un clic applique le filtre rapide correspondant. */
+function afficherStats() {
+  const vivantes = base.lignes.filter(l => !l._supprime);
+  const auj = new Date(), dans3mois = new Date(); dans3mois.setMonth(dans3mois.getMonth() + 3);
+  const n = {
+    toutes: vivantes.length,
+    encours: vivantes.filter(l => !String(l.decision || '').trim()).length,
+    echeance: vivantes.filter(l => { const d = versDate(l.finValidite); return d && d >= auj && d <= dans3mois; }).length,
+    action: vivantes.filter(l => String(l.action || '').trim()).length,
+  };
+  const cartes = [
+    ['toutes', 'Licences', ''], ['encours', 'En cours', 'orange'],
+    ['echeance', 'Échéance < 3 mois', 'rouge'], ['action', 'Avec une action', 'vert'],
+  ];
+  const f = $('#filtre').value;
+  $('#stats').hidden = !fichier;
+  $('#stats').innerHTML = cartes.map(([k, nom, ton]) =>
+    `<button class="stat ${ton}${f === k ? ' active' : ''}" data-filtre-rapide="${k}"><span class="valeur">${n[k]}</span><span class="nom">${nom}</span></button>`).join('');
 }
 
 function majCompteur(n) {
@@ -587,6 +608,7 @@ function ouvrir(cle) {
   }).join('') + '</fieldset>').join('');
   $('#formulaire').insertAdjacentHTML('beforeend', blocHistorique(l));
   $('#panneau').hidden = false;
+  $('#voile').hidden = false;
   desarmerSuppression();
   afficher();
 }
@@ -597,7 +619,7 @@ function blocHistorique(l) {
     [...h].reverse().map(e => `<tr><td>${echappe(STATUTS[e.s] || e.s)}</td><td>${echappe(new Date(e.d).toLocaleString('fr-CH', { dateStyle: 'short', timeStyle: 'short' }))}</td><td>${echappe(e.p)}</td></tr>`).join('') +
     '</table></fieldset>';
 }
-function fermer() { ligneOuverte = null; $('#panneau').hidden = true; afficher(); }
+function fermer() { ligneOuverte = null; $('#panneau').hidden = true; $('#voile').hidden = true; afficher(); }
 /** Après une relecture du fichier : met à jour les champs, sauf celui en cours de saisie. */
 function rafraichirPanneau() {
   if (!ligneOuverte || $('#panneau').hidden) return;
@@ -681,7 +703,7 @@ $('#formulaire').addEventListener('input', e => {
 let _minuteurAffichage = null;
 
 let _suppressionArmee = null;
-function desarmerSuppression() { clearTimeout(_suppressionArmee); _suppressionArmee = null; const b = $('#btnSupprimer'); b.classList.remove('arme'); b.textContent = 'Supprimer cette ligne'; }
+function desarmerSuppression() { clearTimeout(_suppressionArmee); _suppressionArmee = null; const b = $('#btnSupprimer'); b.classList.remove('arme'); b.textContent = 'Supprimer cette licence'; }
 $('#btnSupprimer').addEventListener('click', () => {
   const b = $('#btnSupprimer');
   if (!_suppressionArmee) {
@@ -818,8 +840,15 @@ $('#tableau thead').addEventListener('click', e => {
 $('#tableau tbody').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) ouvrir(tr.dataset.cle); });
 $('#recherche').addEventListener('input', afficher);
 $('#filtre').addEventListener('change', afficher);
+$('#stats').addEventListener('click', e => {
+  const b = e.target.closest('[data-filtre-rapide]'); if (!b) return;
+  const k = b.dataset.filtreRapide;
+  $('#filtre').value = ($('#filtre').value === k && k !== 'toutes') ? 'toutes' : k;
+  afficher();
+});
 $('#toutesColonnes').addEventListener('change', afficher);
 $('#btnFermer').addEventListener('click', fermer);
+$('#voile').addEventListener('click', fermer);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#panneau').hidden && !$('#dlgImport').open) fermer(); });
 $('#btnAjouter').addEventListener('click', () => { if (!fichier) return; const l = nouvelleLigne(); planifierSync(); ouvrir(l._cle); $('#f_numCantonal')?.focus(); });
 $('#btnFusion').addEventListener('click', () => fusionnerAnimex());
