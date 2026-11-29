@@ -71,29 +71,136 @@ const PAR_CLE = Object.fromEntries(COLONNES.map(c => [c.k, c]));
 const libelle = c => c.court || c.t;
 
 // ------------------------------------------------------------
-// Stockage
+// Stockage : fichier partagé (voir base-fichier.js)
+// Chaque champ porte son horodatage (_m[champ]) : à l'enregistrement, on relit
+// le fichier, on n'y reporte que les champs modifiés ici, le plus récent gagne.
+// Deux personnes peuvent ainsi travailler en même temps sans s'écraser.
 // ------------------------------------------------------------
 const EXTENSION = typeof chrome !== 'undefined' && !!chrome.storage?.local;
-const CLE_BASE = 'baseLicences';
 const CLE_COLLECTE = 'licencesAnimex';
+const CLE_FUSION_LOCALE = 'licencesDerniereFusion';
 
-let base = { lignes: [], derniereFusion: null, derniereSauvegarde: null };
+let base = BaseFichier.baseVide();
+let fichier = null;            // FileSystemFileHandle
+let modifConnue = 0;           // lastModified du fichier à la dernière lecture/écriture
+const sale = new Map();        // _cle -> Set(champs modifiés ici, pas encore écrits)
+let _syncEnCours = false, _syncRelancer = false, _minuteurSync = null;
 
-function charger() {
-  if (EXTENSION) return new Promise(r => chrome.storage.local.get({ [CLE_BASE]: null }, it => r(it[CLE_BASE])));
-  try { return Promise.resolve(JSON.parse(localStorage.getItem(CLE_BASE) || 'null')); } catch { return Promise.resolve(null); }
+const maintenant = () => new Date().toISOString();
+const quiSuisJe = () => localStorage.getItem('animexLicencesUtilisateur') || '';
+
+/** Modifie un champ et le marque à écrire dans le fichier. */
+function poser(ligne, k, val) {
+  if ((ligne[k] ?? '') === (val ?? '')) return false;
+  ligne[k] = val;
+  ligne._m = ligne._m || {};
+  ligne._m[k] = maintenant();
+  ligne._par = quiSuisJe();
+  if (!sale.has(ligne._cle)) sale.set(ligne._cle, new Set());
+  sale.get(ligne._cle).add(k);
+  return true;
 }
-let _minuteurEcriture = null;
-function enregistrer() {
-  clearTimeout(_minuteurEcriture);
-  _minuteurEcriture = setTimeout(() => {
-    if (EXTENSION) chrome.storage.local.set({ [CLE_BASE]: base });
-    else localStorage.setItem(CLE_BASE, JSON.stringify(base));
-  }, 250);
+function nouvelleLigne() {
+  const l = { _cle: nouvelleCle(), _m: {} };
+  base.lignes.push(l);
+  poser(l, '_creeLe', maintenant());
+  return l;
 }
+function planifierSync(delai = 1200) {
+  clearTimeout(_minuteurSync);
+  _minuteurSync = setTimeout(synchroniser, delai);
+  etatFichier('modifications en attente…');
+}
+
+/** Relit le fichier, y reporte les modifications locales, réécrit si besoin. */
+async function synchroniser() {
+  if (!fichier) return;
+  if (_syncEnCours) { _syncRelancer = true; return; }
+  _syncEnCours = true;
+  clearTimeout(_minuteurSync);
+  try {
+    const { texte, modif } = await BaseFichier.lire(fichier);
+    const disque = BaseFichier.analyser(texte);
+    let conflits = 0;
+    const aEcrire = sale.size > 0;
+    for (const [cle, champs] of sale) {
+      const loc = base.lignes.find(l => l._cle === cle);
+      if (!loc) continue;
+      let d = disque.lignes.find(l => l._cle === cle) || chercherMeme(disque.lignes, loc);
+      if (!d) { disque.lignes.push(JSON.parse(JSON.stringify(loc))); continue; }
+      if (d._cle !== cle && ligneOuverte === cle) ligneOuverte = d._cle;
+      d._m = d._m || {};
+      for (const k of champs) {
+        const tl = loc._m?.[k] || '', td = d._m[k] || '';
+        if (tl >= td) { d[k] = loc[k]; d._m[k] = tl; d._par = loc._par; }
+        else conflits++;
+      }
+    }
+    sale.clear();
+    if (aEcrire) {
+      disque.majLe = maintenant();
+      await BaseFichier.ecrire(fichier, JSON.stringify(disque, null, 1));
+      modifConnue = await BaseFichier.dateModif(fichier);
+    } else modifConnue = modif;
+    base = disque;
+    afficher();
+    rafraichirPanneau();
+    etatFichier(aEcrire ? 'enregistré ' + new Date().toLocaleTimeString('fr-CH') : 'à jour ' + new Date().toLocaleTimeString('fr-CH'));
+    if (conflits) bandeau(`${conflits} champ(s) modifié(s) entre-temps par quelqu'un d'autre : leur version, plus récente, est gardée.`, true);
+  } catch (e) {
+    etatFichier('⚠️ ' + (e.message || e), true);
+    if (/permission|NotAllowed/i.test(String(e.name) + e.message)) afficherConnexion('prompt');
+  } finally {
+    _syncEnCours = false;
+    if (_syncRelancer) { _syncRelancer = false; synchroniser(); }
+  }
+}
+/** Même licence déjà créée par quelqu'un d'autre (même n° national ou cantonal) ? */
+function chercherMeme(lignes, loc) {
+  const nat = String(loc.noNational || '').trim(), can = String(loc.numCantonal || '').trim().toUpperCase();
+  return lignes.find(l => nat && String(l.noNational || '').trim() === nat)
+      || lignes.find(l => can && String(l.numCantonal || '').trim().toUpperCase() === can);
+}
+/** Le fichier a-t-il changé (autre poste) ? */
+async function surveiller() {
+  if (!fichier || _syncEnCours || document.visibilityState !== 'visible') return;
+  try { if (await BaseFichier.dateModif(fichier) !== modifConnue) synchroniser(); } catch { /* réseau coupé : on réessaiera */ }
+}
+setInterval(surveiller, 15000);
+document.addEventListener('visibilitychange', surveiller);
+window.addEventListener('focus', surveiller);
+window.addEventListener('beforeunload', e => { if (sale.size) { synchroniser(); e.preventDefault(); e.returnValue = ''; } });
+
 function lireCollecte() {
   if (!EXTENSION) return Promise.resolve(null);
-  return new Promise(r => chrome.storage.local.get({ [CLE_COLLECTE]: null }, it => r(it[CLE_COLLECTE])));
+  return new Promise(r => chrome.storage.local.get({ [CLE_COLLECTE]: null, [CLE_FUSION_LOCALE]: null }, it => r(it)));
+}
+
+// --- Connexion au fichier ---
+function etatFichier(texte, alerte) {
+  const nom = fichier ? fichier.name : 'aucun fichier';
+  $('#etatFichier').innerHTML = `📁 <b>${echappe(nom)}</b> · <span class="${alerte ? 'alerte' : ''}">${echappe(texte || '')}</span>`;
+}
+function afficherConnexion(etat) {
+  const z = $('#connexion');
+  z.hidden = false;
+  $('#tableau').closest('.tableau-cadre').hidden = true;
+  $('#vide').hidden = true;
+  $('#btnAutoriser').hidden = etat !== 'prompt';
+  $('#connexionTexte').innerHTML = etat === 'prompt'
+    ? `La base partagée <b>${echappe(fichier?.name || '')}</b> est configurée. Chrome demande de confirmer l'accès à chaque redémarrage.`
+    : !BaseFichier.disponible
+      ? 'Ce navigateur ne permet pas d\'ouvrir un fichier partagé (il faut Chrome ou Edge récent).'
+      : 'Aucune base configurée sur ce poste. Choisissez le fichier partagé (par ex. sur le lecteur réseau), ou créez-en un.';
+}
+async function connecter(h, demander) {
+  if (!await BaseFichier.autorise(h, demander)) { fichier = h; afficherConnexion('prompt'); return false; }
+  fichier = h;
+  $('#connexion').hidden = true;
+  $('#tableau').closest('.tableau-cadre').hidden = false;
+  await synchroniser();
+  await fusionnerAnimex({ silencieux: true });
+  return true;
 }
 
 // ------------------------------------------------------------
@@ -169,37 +276,36 @@ function versColonnes(d) {
 }
 
 function trouverLigne(v) {
-  return base.lignes.find(l => v.noNational && String(l.noNational || '').trim() === v.noNational)
-      || base.lignes.find(l => v.numCantonal && String(l.numCantonal || '').trim().toUpperCase() === v.numCantonal.toUpperCase());
+  return chercherMeme(base.lignes, v);
 }
 
 async function fusionnerAnimex({ silencieux } = {}) {
-  const collecte = await lireCollecte();
+  if (!fichier) return;
+  const it = await lireCollecte();
+  const collecte = it && it[CLE_COLLECTE];
   if (!collecte || !collecte.demandes) {
-    if (!silencieux) bandeau(EXTENSION ? 'Aucune collecte Animex. Sur Animex, page « Applications for animal experiments », cliquez sur 📥 Collecter les licences.' : 'Fusion Animex possible seulement en ouvrant la base depuis l\'extension (bouton 📂 Base sur Animex).', true);
+    if (!silencieux) bandeau(EXTENSION ? 'Aucune collecte Animex sur ce poste. Sur Animex, page « Applications for animal experiments », cliquez sur 📥 Collecter les licences.' : 'Fusion Animex possible seulement depuis l\'extension.', true);
     return;
   }
-  if (silencieux && collecte.maj && base.derniereFusion && collecte.maj <= base.derniereFusion) return;
+  if (silencieux && collecte.maj && it[CLE_FUSION_LOCALE] && collecte.maj <= it[CLE_FUSION_LOCALE]) return;
   let ajouts = 0, majs = 0;
   Object.values(collecte.demandes).forEach(d => {
     const v = versColonnes(d);
     let ligne = trouverLigne(v);
-    if (!ligne) { ligne = { _cle: nouvelleCle() }; base.lignes.push(ligne); ajouts++; }
+    if (!ligne) { ligne = nouvelleLigne(); ajouts++; }
     let change = false;
     for (const [k, val] of Object.entries(v)) {
       const col = PAR_CLE[k];
       if (!col || val === '' || val == null) continue;
       if (col.src === 'animexSiVide' && String(ligne[k] || '').trim()) continue;
-      if (ligne[k] !== val) { ligne[k] = val; change = true; }
+      if (poser(ligne, k, val)) change = true;
     }
-    ligne._animexId = d.id;
-    if (change) { ligne._maj = new Date().toISOString(); majs++; }
+    if (ligne._animexId !== d.id) poser(ligne, '_animexId', d.id);
+    if (change) majs++;
   });
-  base.derniereFusion = collecte.maj || new Date().toISOString();
-  enregistrer();
-  afficher();
+  chrome.storage.local.set({ [CLE_FUSION_LOCALE]: collecte.maj || maintenant() });
+  await synchroniser();
   bandeau(`Animex : <b>${ajouts}</b> licence(s) ajoutée(s), <b>${Math.max(0, majs - ajouts)}</b> mise(s) à jour.`);
-  if (ajouts || majs) sauvegardeAuto();
 }
 
 // ------------------------------------------------------------
@@ -236,6 +342,7 @@ function lignesFiltrees() {
   const dans3mois = new Date(); dans3mois.setMonth(dans3mois.getMonth() + 3);
   const aujourdhui = new Date();
   return base.lignes.filter(l => {
+    if (l._supprime) return false;
     if (q && !COLONNES.some(c => String(l[c.k] ?? '').toLowerCase().includes(q))) return false;
     if (f === 'encours') return !String(l.decision || '').trim();
     if (f === 'autorisees') return /autoris|accord|oui|^o$/i.test(l.decision || '');
@@ -266,15 +373,13 @@ function afficher() {
     if (c.k === 'finValidite') { const d = versDate(v); if (d && d >= auj && d <= dans3mois) html = `<span class="echeance">${html}</span>`; }
     return `<td class="${c.k === 'titre' ? 'col-titre' : ''}" title="${echappe(v)}">${html}</td>`;
   }).join('') + '</tr>').join('');
-  $('#vide').hidden = base.lignes.length > 0;
+  $('#vide').hidden = !fichier || base.lignes.some(l => !l._supprime);
   majCompteur(lignes.length);
 }
 
 function majCompteur(n) {
-  const sauv = base.derniereSauvegarde ? new Date(base.derniereSauvegarde).toLocaleString('fr-CH') : 'jamais';
-  const fus = base.derniereFusion ? new Date(base.derniereFusion).toLocaleString('fr-CH') : 'jamais';
-  const vieille = !base.derniereSauvegarde || (Date.now() - new Date(base.derniereSauvegarde)) > 7 * 864e5;
-  $('#bandeau').dataset.fixe = `<b>${n}</b> / ${base.lignes.length} licences · Animex : ${fus} · Sauvegarde : <span class="${vieille && base.lignes.length ? 'alerte' : ''}">${sauv}</span>`;
+  const total = base.lignes.filter(l => !l._supprime).length;
+  $('#bandeau').dataset.fixe = `<b>${n}</b> / ${total} licences`;
   if (!$('#bandeau').dataset.message) $('#bandeau').innerHTML = $('#bandeau').dataset.fixe;
 }
 let _minuteurBandeau = null;
@@ -308,13 +413,23 @@ function ouvrir(cle) {
   afficher();
 }
 function fermer() { ligneOuverte = null; $('#panneau').hidden = true; afficher(); }
+/** Après une relecture du fichier : met à jour les champs, sauf celui en cours de saisie. */
+function rafraichirPanneau() {
+  if (!ligneOuverte || $('#panneau').hidden) return;
+  const l = base.lignes.find(x => x._cle === ligneOuverte);
+  if (!l || l._supprime) { fermer(); return; }
+  $('#formulaire').querySelectorAll('[name]').forEach(el => {
+    if (el !== document.activeElement && el.value !== (l[el.name] ?? '')) el.value = l[el.name] ?? '';
+  });
+  const par = l._par ? ` · modifié par ${l._par}` : '';
+  $('#panneauTitre').textContent = ([l.numCantonal, l.noNational && `(N° ${l.noNational})`].filter(Boolean).join(' ') || 'Nouvelle ligne') + par;
+}
 
 $('#formulaire').addEventListener('input', e => {
   const l = base.lignes.find(x => x._cle === ligneOuverte);
   if (!l || !e.target.name) return;
-  l[e.target.name] = e.target.value;
-  l._maj = new Date().toISOString();
-  enregistrer();
+  poser(l, e.target.name, e.target.value);
+  planifierSync();
   clearTimeout(_minuteurAffichage);
   _minuteurAffichage = setTimeout(afficher, 400);
 });
@@ -329,8 +444,9 @@ $('#btnSupprimer').addEventListener('click', () => {
     _suppressionArmee = setTimeout(desarmerSuppression, 4000);
     return;
   }
-  base.lignes = base.lignes.filter(x => x._cle !== ligneOuverte);
-  enregistrer(); fermer(); bandeau('Ligne supprimée.');
+  const l = base.lignes.find(x => x._cle === ligneOuverte);
+  if (l) poser(l, '_supprime', maintenant());
+  synchroniser(); fermer(); bandeau('Ligne supprimée (pour tout le monde).');
 });
 
 // ------------------------------------------------------------
@@ -398,31 +514,26 @@ $('#zoneImport').addEventListener('input', preparerImport);
 $('#btnImporter').addEventListener('click', () => { $('#zoneImport').value = ''; preparerImport(); $('#dlgImport').showModal(); $('#zoneImport').focus(); });
 $('#btnAnnulerImport').addEventListener('click', () => $('#dlgImport').close());
 $('#btnValiderImport').addEventListener('click', () => {
-  if (!importPrepare) return;
+  if (!importPrepare || !fichier) return;
   let ajouts = 0;
   importPrepare.forEach(v => {
     let l = trouverLigne({ noNational: v.noNational || '', numCantonal: v.numCantonal || '' });
-    if (!l) { l = { _cle: nouvelleCle() }; base.lignes.push(l); ajouts++; }
-    for (const [k, val] of Object.entries(v)) if (!String(l[k] ?? '').trim()) l[k] = val;
-    l._maj = new Date().toISOString();
+    if (!l) { l = nouvelleLigne(); ajouts++; }
+    for (const [k, val] of Object.entries(v)) if (!String(l[k] ?? '').trim()) poser(l, k, val);
   });
-  enregistrer(); afficher(); sauvegardeAuto();
+  synchroniser();
   $('#dlgImport').close();
   bandeau(`Import Excel : <b>${importPrepare.length}</b> lignes (${ajouts} nouvelles).`);
 });
 
 // ------------------------------------------------------------
-// Exports et sauvegardes
+// Exports
 // ------------------------------------------------------------
-function telecharger(nom, contenu, type, { ecraser } = {}) {
+function telecharger(nom, contenu, type) {
   const blob = new Blob([contenu], { type });
   const url = URL.createObjectURL(blob);
-  if (EXTENSION && chrome.downloads?.download) {
-    chrome.downloads.download({ url, filename: nom, conflictAction: ecraser ? 'overwrite' : 'uniquify', saveAs: false }, () => setTimeout(() => URL.revokeObjectURL(url), 5000));
-  } else {
-    const a = document.createElement('a'); a.href = url; a.download = nom.split('/').pop(); a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  }
+  const a = document.createElement('a'); a.href = url; a.download = nom; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 const horodatage = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
 
@@ -431,34 +542,11 @@ function exporterCsv() {
   const cel = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lignes = [cols.map(c => cel(c.t || '')).join(';')]
     .concat(lignesFiltrees().map(l => cols.map(c => cel(l[c.k])).join(';')));
-  telecharger(`animex-licences/licences-${horodatage()}.csv`, '﻿' + lignes.join('\r\n'), 'text/csv;charset=utf-8');
+  telecharger(`licences-${horodatage()}.csv`, '﻿' + lignes.join('\r\n'), 'text/csv;charset=utf-8');
 }
-function json() { return JSON.stringify({ format: 'animex-licences', version: 1, exporteLe: new Date().toISOString(), base }, null, 1); }
-function sauvegarder() {
-  base.derniereSauvegarde = new Date().toISOString();
-  telecharger(`animex-licences/sauvegarde-${horodatage()}.json`, json(), 'application/json');
-  enregistrer(); afficher(); bandeau('Sauvegarde téléchargée dans <b>Téléchargements/animex-licences</b>.');
-}
-// Copie de secours toujours à jour, écrasée à chaque gros changement (extension seulement)
-function sauvegardeAuto() {
-  if (!EXTENSION || !chrome.downloads?.download) return;
-  base.derniereSauvegarde = new Date().toISOString();
-  telecharger('animex-licences/base-licences-derniere.json', json(), 'application/json', { ecraser: true });
-  enregistrer();
-}
-function restaurer(fichier) {
-  const r = new FileReader();
-  r.onload = () => {
-    try {
-      const j = JSON.parse(r.result);
-      const b = j.base || j;
-      if (!Array.isArray(b.lignes)) throw new Error('fichier non reconnu');
-      base = Object.assign({ lignes: [], derniereFusion: null, derniereSauvegarde: null }, b);
-      base.lignes.forEach(l => { if (!l._cle) l._cle = nouvelleCle(); });
-      enregistrer(); fermer(); bandeau(`Restauré : <b>${base.lignes.length}</b> licences.`);
-    } catch (e) { bandeau('Restauration impossible : ' + echappe(e.message), true); }
-  };
-  r.readAsText(fichier);
+function copieDeSecours() {
+  telecharger(`base-licences-copie-${horodatage()}.json`, JSON.stringify(base, null, 1), 'application/json');
+  bandeau('Copie de la base téléchargée.');
 }
 
 // ------------------------------------------------------------
@@ -475,11 +563,20 @@ $('#filtre').addEventListener('change', afficher);
 $('#toutesColonnes').addEventListener('change', afficher);
 $('#btnFermer').addEventListener('click', fermer);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#panneau').hidden && !$('#dlgImport').open) fermer(); });
-$('#btnAjouter').addEventListener('click', () => { const l = { _cle: nouvelleCle() }; base.lignes.unshift(l); enregistrer(); ouvrir(l._cle); $('#f_numCantonal')?.focus(); });
+$('#btnAjouter').addEventListener('click', () => { if (!fichier) return; const l = nouvelleLigne(); planifierSync(); ouvrir(l._cle); $('#f_numCantonal')?.focus(); });
 $('#btnFusion').addEventListener('click', () => fusionnerAnimex());
 $('#btnExportCsv').addEventListener('click', exporterCsv);
-$('#btnSauver').addEventListener('click', sauvegarder);
-$('#fichierRestaurer').addEventListener('change', e => { if (e.target.files[0]) restaurer(e.target.files[0]); e.target.value = ''; });
+$('#btnSauver').addEventListener('click', copieDeSecours);
+$('#initiales').value = quiSuisJe();
+$('#initiales').addEventListener('input', e => localStorage.setItem('animexLicencesUtilisateur', e.target.value.trim()));
+
+$('#btnAutoriser').addEventListener('click', () => fichier && connecter(fichier, true));
+$('#btnChoisir').addEventListener('click', async () => { try { await connecter(await BaseFichier.choisirExistant(), true); } catch (e) { if (e.name !== 'AbortError') bandeau(echappe(e.message), true); } });
+$('#btnCreer').addEventListener('click', async () => { try { await connecter(await BaseFichier.creerNouveau(), true); } catch (e) { if (e.name !== 'AbortError') bandeau(echappe(e.message), true); } });
+$('#btnChanger').addEventListener('click', async () => {
+  if (sale.size) await synchroniser();
+  try { const h = await BaseFichier.choisirExistant(); sale.clear(); base = BaseFichier.baseVide(); await connecter(h, true); } catch (e) { if (e.name !== 'AbortError') bandeau(echappe(e.message), true); }
+});
 
 // Collecte terminée pendant que la page est ouverte → fusion directe
 if (EXTENSION) chrome.storage.onChanged.addListener((ch, zone) => {
@@ -488,8 +585,10 @@ if (EXTENSION) chrome.storage.onChanged.addListener((ch, zone) => {
 let _minuteurFusion = null;
 
 (async () => {
-  const b = await charger();
-  if (b && Array.isArray(b.lignes)) base = Object.assign(base, b);
   afficher();
-  await fusionnerAnimex({ silencieux: true });
+  const h = BaseFichier.disponible ? await BaseFichier.lireHandle() : null;
+  if (!h) { afficherConnexion('aucun'); etatFichier('non configuré', true); return; }
+  fichier = h;
+  etatFichier('connexion…');
+  await connecter(h, false);
 })();

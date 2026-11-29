@@ -230,7 +230,7 @@ function afficherBoutonLicences() {
             if (r) {
                 etat.textContent = r.reste > 0
                     ? `⚠️ ${r.total} licences, ${r.reste} détails restants : recliquez dans 2 min`
-                    : `✅ ${r.total} licences à jour (${r.details} détails relus)`;
+                    : `✅ ${r.total} licences collectées (${r.details} détails relus). Cliquez sur 📂 Base pour les enregistrer dans la base partagée.`;
             }
         } catch (e) {
             etat.textContent = '❌ ' + (e.message || e) + ' (progression gardée)';

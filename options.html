@@ -21,6 +21,13 @@
 <body>
   <h2>⚙️ Configuration Animex</h2>
 
+  <h3>🗂️ Base des licences (fichier partagé)</h3>
+  <span class="note">Le fichier <code>.json</code> de la base, dans le dossier partagé (lecteur réseau, OneDrive/Teams synchronisé…). Tous les postes choisissent le même fichier. Chrome ne laisse pas taper un chemin : on le désigne avec l'explorateur, une fois.</span>
+  <div id="baseFichierEtat" class="note" style="font-weight:bold;color:#2c3e50;"></div>
+  <button id="baseChoisir" type="button" style="margin-top: 6px;">Choisir le fichier existant…</button>
+  <button id="baseCreer" type="button" style="margin-top: 6px;">Créer une nouvelle base…</button>
+  <button id="baseOuvrir" type="button" style="margin-top: 6px;">Ouvrir la base</button>
+
   <h3>📧 Template Commission</h3>
   <label for="template">Modèle d'email :</label>
   <span class="note">Utilisez <strong>{FULLNAME}</strong> pour insérer votre nom.</span>
@@ -63,5 +70,7 @@
   <span id="status">Sauvegardé !</span>
 
   <script src="options.js"></script>
+  <script src="base-fichier.js"></script>
+  <script src="options-base.js"></script>
 </body>
 </html>

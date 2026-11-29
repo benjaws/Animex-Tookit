@@ -41,13 +41,14 @@ Listes de tâches épurées : Masque automatiquement les colonnes souvent inutil
 Pagination étendue : Ajoute une option pour afficher 100 résultats par page dans les listes.
 
 
-5. 📥 Base des licences (remplace le fichier Excel de suivi)
-Sur Animex, page « Applications for animal experiments » : bouton 📥 Collecter les licences (en bas à gauche), puis 📂 Base.
+5. 📥 Base des licences partagée (remplace le fichier Excel de suivi)
+La base est UN fichier .json dans un dossier partagé (lecteur réseau, OneDrive/Teams synchronisé). Chaque poste le désigne une fois : Options de l'extension > Base des licences > Choisir le fichier existant (ou Créer une nouvelle base).
 
-- La collecte lit la liste des demandes du canton, puis le détail (animaux, animaleries, charges) seulement des demandes modifiées depuis la dernière fois. Lente exprès : 1 appel / 5 s, 100 appels max par clic.
-- La base (licences.html) reprend les 56 colonnes de l'Excel. Les colonnes Animex sont réécrites à chaque collecte, les autres sont saisies à la main dans le panneau latéral.
-- 📋 Importer Excel : copier-coller du tableau existant (avec la ligne d'en-têtes).
-- Sauvegarde : ⬇ CSV pour Excel, 💾 JSON complet ; copie automatique dans Téléchargements/animex-licences/base-licences-derniere.json. Les données vivent dans l'extension : la supprimer de Chrome efface la base, d'où la sauvegarde.
+- Sur Animex, page « Applications for animal experiments » : 📥 Collecter les licences (en bas à gauche), puis 📂 Base pour les écrire dans le fichier.
+- La collecte lit la liste des demandes du canton, puis le détail (animaux, animaleries, charges) seulement des demandes modifiées. Lente exprès : 1 appel / 5 s, 100 appels max par clic.
+- La page reprend les 56 colonnes de l'Excel. Colonnes Animex réécrites à chaque collecte, les autres saisies à la main.
+- Plusieurs personnes en même temps : chaque champ est horodaté ; à l'enregistrement on relit le fichier et seuls les champs modifiés sont reportés (le plus récent gagne). La page relit le fichier toutes les 15 s.
+- 📋 Importer Excel : copier-coller du tableau existant, avec la ligne d'en-têtes. ⬇ CSV pour Excel, 💾 Copie JSON.
 
 ⚙️ Configuration (Page d'Options)
 L'extension est entièrement personnalisable. Faites un Clic-droit sur l'icône de l'extension > Options pour :
