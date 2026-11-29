@@ -42,16 +42,21 @@ Pagination étendue : Ajoute une option pour afficher 100 résultats par page da
 
 
 5. 📥 Base des licences partagée (remplace le fichier Excel de suivi)
-La base est UN fichier .json dans un dossier partagé (lecteur réseau, OneDrive/Teams synchronisé). Chaque poste le désigne une fois : Options de l'extension > Base des licences > Choisir le fichier existant (ou Créer une nouvelle base).
+La base vit sur le disque réseau, hors de l'extension : copier le dossier `base-licences/` (licences.html + licences-page.js + licences.css + base-fichier.js) dans le dossier partagé, à côté du fichier .json de la base.
 
-- Sur Animex, page « Applications for animal experiments » : 📥 Collecter les licences (en bas à gauche), puis 📂 Base pour les écrire dans le fichier.
-- La collecte lit la liste des demandes du canton, puis le détail (animaux, animaleries, charges) seulement des demandes modifiées. Lente exprès : 1 appel / 5 s, 100 appels max par clic.
-- Historique des statuts (bouton Versions d'Animex) → Soumis le, Reçu le, collaboratrice (si vide), révision, Q1-Q3/R1-R2 (avant la CEA), CEA le, CEA Q/R (après ; plusieurs renvois dans un même round → le dernier), 1er/2ème comm. (onglet Commission, rôle CM), Préavis le, Date décision (Approved on hold). Affiché aussi dans le panneau de chaque licence.
-- La page reprend les 56 colonnes de l'Excel. Colonnes Animex réécrites à chaque collecte, les autres saisies à la main.
-- Plusieurs personnes en même temps : chaque champ est horodaté ; à l'enregistrement on relit le fichier et seuls les champs modifiés sont reportés (le plus récent gagne). La page relit le fichier toutes les 15 s.
-- Filtres sous chaque en-tête, comme dans Excel : texte « contient », menus pour les colonnes à peu de valeurs (Type, Décision…), et pour dates/nombres « >01.01.2026 », « <=31.12.2026 », « >10 ».
-- Nouvelle ligne : taper le n° cantonal ou national puis Tab → la base demande la licence à un onglet Animex connecté et remplit les colonnes Animex (bouton 🔎 Remplir depuis Animex pour relancer). 1 à 3 appels seulement si la licence est dans la dernière collecte.
-- 📋 Importer Excel : copier-coller du tableau existant, avec la ligne d'en-têtes. ⬇ CSV pour Excel, 💾 Copie JSON.
+Mise en place, une fois par poste :
+1. Ouvrir licences.html depuis le disque réseau, « Créer une nouvelle base… » (la 1re fois) ou « Choisir le fichier existant… » → le .json partagé.
+2. Options de l'extension → Base des licences → coller le chemin de licences.html (\\serveur\partage\…\licences.html ou Z:\…\licences.html). Le bouton 📂 Base sur Animex l'ouvre.
+3. chrome://extensions → Animex Toolkit → Détails → activer « Autoriser l'accès aux URL de fichier » : c'est ce qui permet à la page de joindre Animex (pont-base.js). Sans ça, la base reste utilisable, sans liaison Animex.
+
+Fonctions :
+- Sur Animex, page « Applications for animal experiments » : 📥 Collecter les licences, puis 📂 Base pour les écrire dans le fichier. 1 appel / 5 s, 100 appels max par clic ; seules les demandes modifiées sont relues.
+- Colonnes Animex : numéros, type, intercantonale, titre, institut, animaleries, directeur, DG, espèces, nombres d'animaux, statut, décision, validité, charges DAVI (si vide).
+- Historique des statuts (Versions) → Soumis le, Reçu le, collaboratrice (si vide), révision, Q1-Q3/R1-R2 (avant la CEA), CEA le, CEA Q/R (après ; plusieurs renvois dans un même round → le dernier), 1er/2ème comm. (onglet Commission, rôle CM), Préavis le, Date décision (Approved on hold).
+- Filtres sous chaque en-tête comme dans Excel (texte, menus, « >01.01.2026 », « >10 »).
+- Nouvelle ligne : taper le n° cantonal ou national puis Tab → la page demande la licence à un onglet Animex connecté.
+- Plusieurs personnes en même temps : chaque champ est horodaté, fusion champ par champ à l'enregistrement, relecture du fichier toutes les 15 s.
+- 📋 Importer Excel (copier-coller avec les en-têtes), ⬇ CSV, 💾 Copie JSON.
 
 ⚙️ Configuration (Page d'Options)
 L'extension est entièrement personnalisable. Faites un Clic-droit sur l'icône de l'extension > Options pour :

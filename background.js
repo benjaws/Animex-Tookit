@@ -160,11 +160,24 @@ chrome.runtime.onMessage.addListener((message, _expediteur, repondre) => {
     }
 });
 
-// Base des licences : page de l'extension (licences.html)
+// Base des licences : page licences.html sur le disque réseau (chemin dans les options)
+function cheminVersUrl(chemin) {
+    let c = String(chemin || '').trim().replace(/^"|"$/g, '');
+    if (!c) return '';
+    if (/^file:/i.test(c)) return c;
+    c = c.replace(/\\/g, '/');
+    if (c.startsWith('//')) return 'file:' + encodeURI(c);           // \\serveur\partage\...
+    if (/^[a-z]:\//i.test(c)) return 'file:///' + encodeURI(c);      // Z:\...
+    if (c.startsWith('/')) return 'file://' + encodeURI(c);          // /Volumes/... (Mac/Linux)
+    return '';
+}
 chrome.runtime.onMessage.addListener((message) => {
-    if (message?.type === 'ouvrir-base-licences') {
-        chrome.tabs.create({ url: chrome.runtime.getURL('licences.html') });
-    }
+    if (message?.type !== 'ouvrir-base-licences') return;
+    chrome.storage.sync.get({ cheminBase: '' }, ({ cheminBase }) => {
+        const url = cheminVersUrl(cheminBase);
+        if (url) chrome.tabs.create({ url });
+        else chrome.runtime.openOptionsPage();
+    });
 });
 
 // Base des licences → onglet Animex connecté : chercher une licence par numéro

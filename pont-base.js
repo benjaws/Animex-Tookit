@@ -1,0 +1,38 @@
+// Passerelle entre la page de la base (fichier HTML sur le disque réseau, file://)
+// et l'extension. Injecté dans toutes les pages file:// mais ne fait rien
+// ailleurs que dans la page de la base (balise <meta name="animex-licences-base">).
+// Nécessite « Autoriser l'accès aux URL de fichier » dans les détails de l'extension.
+(() => {
+    if (!document.querySelector('meta[name="animex-licences-base"]')) return;
+
+    const CLE_COLLECTE = 'licencesAnimex';
+    const CLE_FUSION_LOCALE = 'licencesDerniereFusion';
+    const repondre = (id, reponse) => window.postMessage({ source: 'animex-pont', id, reponse }, '*');
+
+    window.addEventListener('message', (e) => {
+        const m = e.data;
+        if (e.source !== window || !m || m.source !== 'animex-base') return;
+
+        if (m.type === 'ping') return repondre(m.id, { ok: true, version: chrome.runtime.getManifest().version });
+
+        if (m.type === 'lire-collecte') {
+            chrome.storage.local.get({ [CLE_COLLECTE]: null, [CLE_FUSION_LOCALE]: null }, it => repondre(m.id, it));
+            return;
+        }
+        if (m.type === 'fusion-faite') {
+            chrome.storage.local.set({ [CLE_FUSION_LOCALE]: String(m.maj || new Date().toISOString()) }, () => repondre(m.id, { ok: true }));
+            return;
+        }
+        if (m.type === 'chercher-licence') {
+            chrome.runtime.sendMessage({ type: 'chercher-licence-animex', numero: String(m.numero || '') })
+                .then(r => repondre(m.id, r || { erreur: 'pas de réponse' }))
+                .catch(err => repondre(m.id, { erreur: String(err.message || err) }));
+        }
+    });
+
+    chrome.storage.onChanged.addListener((ch, zone) => {
+        if (zone === 'local' && ch[CLE_COLLECTE]) window.postMessage({ source: 'animex-pont', type: 'collecte-maj' }, '*');
+    });
+
+    window.postMessage({ source: 'animex-pont', type: 'pret' }, '*');
+})();

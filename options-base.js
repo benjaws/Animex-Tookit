@@ -1,17 +1,20 @@
-// Options : désigner le fichier partagé de la base des licences.
-(async () => {
-  const etat = document.getElementById('baseFichierEtat');
-  async function afficherEtat() {
-    if (!BaseFichier.disponible) { etat.textContent = 'Navigateur trop ancien : ouverture de fichier impossible.'; return; }
-    const h = await BaseFichier.lireHandle();
-    etat.textContent = h ? `📁 Fichier actuel : ${h.name}` : 'Aucun fichier choisi sur ce poste.';
-  }
-  async function essayer(action) {
-    try { const h = await action(); await BaseFichier.autorise(h, true); await afficherEtat(); }
-    catch (e) { if (e.name !== 'AbortError') etat.textContent = '⚠️ ' + (e.message || e); }
-  }
-  document.getElementById('baseChoisir').addEventListener('click', () => essayer(BaseFichier.choisirExistant));
-  document.getElementById('baseCreer').addEventListener('click', () => essayer(BaseFichier.creerNouveau));
-  document.getElementById('baseOuvrir').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('licences.html') }));
-  afficherEtat();
+// Options : chemin de la page de la base des licences (sur le disque réseau).
+(() => {
+  const champ = document.getElementById('cheminBase');
+  const etat = document.getElementById('baseEtat');
+  const montrer = (t) => { etat.textContent = t; };
+
+  chrome.storage.sync.get({ cheminBase: '' }, it => { champ.value = it.cheminBase; });
+  chrome.extension.isAllowedFileSchemeAccess(ok => {
+    if (!ok) montrer("⚠️ Accès aux URL de fichier pas encore autorisé : la base ne pourra pas joindre Animex.");
+  });
+
+  document.getElementById('baseEnregistrer').addEventListener('click', () => {
+    const v = champ.value.trim().replace(/^"|"$/g, '');
+    champ.value = v;
+    chrome.storage.sync.set({ cheminBase: v }, () => montrer(v ? '✅ Chemin enregistré.' : 'Chemin effacé.'));
+  });
+  document.getElementById('baseOuvrir').addEventListener('click', () => {
+    chrome.storage.sync.set({ cheminBase: champ.value.trim() }, () => chrome.runtime.sendMessage({ type: 'ouvrir-base-licences' }));
+  });
 })();

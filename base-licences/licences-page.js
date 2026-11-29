@@ -1,5 +1,7 @@
 // Base des licences : page autonome.
-// - Ouverte depuis l'extension : données dans chrome.storage.local, collecte Animex fusionnée à l'ouverture.
+// - Page posée sur le disque réseau à côté du fichier .json de la base.
+// - Liaison avec Animex par l'extension « Animex Toolkit » (pont-base.js), si elle est installée
+//   et autorisée à accéder aux URL de fichier. Sans elle, la base reste consultable et modifiable.
 // - Ouverte en fichier local (file://) : données dans localStorage, échanges par Sauvegarde/Restaurer.
 'use strict';
 
@@ -76,7 +78,34 @@ const libelle = c => c.court || c.t;
 // le fichier, on n'y reporte que les champs modifiés ici, le plus récent gagne.
 // Deux personnes peuvent ainsi travailler en même temps sans s'écraser.
 // ------------------------------------------------------------
-const EXTENSION = typeof chrome !== 'undefined' && !!chrome.storage?.local;
+// --- Pont vers l'extension (window.postMessage <-> pont-base.js) ---
+const Pont = (() => {
+  let dispo = false, n = 0;
+  const attentes = new Map();
+  const ecouteurs = [];
+  window.addEventListener('message', e => {
+    const m = e.data;
+    if (e.source !== window || !m || m.source !== 'animex-pont') return;
+    if (m.type === 'pret') { dispo = true; return; }
+    if (m.type) { ecouteurs.forEach(f => f(m)); return; }
+    const a = attentes.get(m.id);
+    if (a) { attentes.delete(m.id); clearTimeout(a.t); dispo = true; a.ok(m.reponse); }
+  });
+  function demander(type, donnees = {}, delai = 10000) {
+    return new Promise((ok, ko) => {
+      const id = 'q' + (++n);
+      const t = setTimeout(() => { attentes.delete(id); ko(new Error('extension muette')); }, delai);
+      attentes.set(id, { ok, t });
+      window.postMessage(Object.assign({ source: 'animex-base', type, id }, donnees), '*');
+    });
+  }
+  async function verifier() {
+    if (dispo) return true;
+    try { await demander('ping', {}, 1500); return true; } catch { return false; }
+  }
+  return { demander, verifier, ecouter: f => ecouteurs.push(f), get dispo() { return dispo; } };
+})();
+const MSG_SANS_PONT = "Extension Animex Toolkit non détectée : installez-la et, dans chrome://extensions → Détails, activez « Autoriser l'accès aux URL de fichier », puis rechargez cette page.";
 const CLE_COLLECTE = 'licencesAnimex';
 const CLE_FUSION_LOCALE = 'licencesDerniereFusion';
 
@@ -173,8 +202,7 @@ window.addEventListener('focus', surveiller);
 window.addEventListener('beforeunload', e => { if (sale.size) { synchroniser(); e.preventDefault(); e.returnValue = ''; } });
 
 function lireCollecte() {
-  if (!EXTENSION) return Promise.resolve(null);
-  return new Promise(r => chrome.storage.local.get({ [CLE_COLLECTE]: null, [CLE_FUSION_LOCALE]: null }, it => r(it)));
+  return Pont.verifier().then(ok => ok ? Pont.demander('lire-collecte') : null).catch(() => null);
 }
 
 // --- Connexion au fichier ---
@@ -352,7 +380,7 @@ async function fusionnerAnimex({ silencieux } = {}) {
   const it = await lireCollecte();
   const collecte = it && it[CLE_COLLECTE];
   if (!collecte || !collecte.demandes) {
-    if (!silencieux) bandeau(EXTENSION ? 'Aucune collecte Animex sur ce poste. Sur Animex, page « Applications for animal experiments », cliquez sur 📥 Collecter les licences.' : 'Fusion Animex possible seulement depuis l\'extension.', true);
+    if (!silencieux) bandeau(Pont.dispo ? 'Aucune collecte Animex sur ce poste. Sur Animex, page « Applications for animal experiments », cliquez sur 📥 Collecter les licences.' : MSG_SANS_PONT, true);
     return;
   }
   if (silencieux && collecte.maj && it[CLE_FUSION_LOCALE] && collecte.maj <= it[CLE_FUSION_LOCALE]) return;
@@ -372,7 +400,7 @@ async function fusionnerAnimex({ silencieux } = {}) {
     poserHistorique(ligne, d.historique);
     if (change) majs++;
   });
-  chrome.storage.local.set({ [CLE_FUSION_LOCALE]: collecte.maj || maintenant() });
+  Pont.demander('fusion-faite', { maj: collecte.maj || maintenant() }).catch(() => {});
   await synchroniser();
   bandeau(`Animex : <b>${ajouts}</b> licence(s) ajoutée(s), <b>${Math.max(0, majs - ajouts)}</b> mise(s) à jour.`);
 }
@@ -577,7 +605,7 @@ const MESSAGES_ANIMEX = {
 };
 let _rechercheEnCours = false;
 async function remplirDepuisAnimex(cle, numero) {
-  if (!EXTENSION || !chrome.runtime?.sendMessage) { bandeau('Recherche Animex possible seulement depuis l\'extension.', true); return; }
+  if (!await Pont.verifier()) { bandeau(MSG_SANS_PONT, true); return; }
   numero = String(numero || '').trim();
   if (!numero) { bandeau('Saisissez d\'abord le numéro cantonal ou national.', true); return; }
   if (_rechercheEnCours) return;
@@ -585,7 +613,7 @@ async function remplirDepuisAnimex(cle, numero) {
   const btn = $('#btnRemplirAnimex');
   btn.disabled = true; btn.textContent = '⏳ Recherche sur Animex…';
   try {
-    const r = await chrome.runtime.sendMessage({ type: 'chercher-licence-animex', numero });
+    const r = await Pont.demander('chercher-licence', { numero }, 120000);
     if (!r) throw new Error('pas de réponse de l\'extension');
     if (r.erreur) { bandeau(MESSAGES_ANIMEX[r.erreur] || ('Animex : ' + echappe(r.erreur)), true); return; }
     if (!r.trouve) { bandeau(`Aucune licence « ${echappe(numero)} » trouvée sur Animex (canton).`, true); return; }
@@ -797,8 +825,8 @@ $('#btnChanger').addEventListener('click', async () => {
 });
 
 // Collecte terminée pendant que la page est ouverte → fusion directe
-if (EXTENSION) chrome.storage.onChanged.addListener((ch, zone) => {
-  if (zone === 'local' && ch[CLE_COLLECTE]) { clearTimeout(_minuteurFusion); _minuteurFusion = setTimeout(() => fusionnerAnimex({ silencieux: true }), 1500); }
+Pont.ecouter(m => {
+  if (m.type === 'collecte-maj') { clearTimeout(_minuteurFusion); _minuteurFusion = setTimeout(() => fusionnerAnimex({ silencieux: true }), 1500); }
 });
 let _minuteurFusion = null;
 

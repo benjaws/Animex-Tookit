@@ -21,12 +21,14 @@
 <body>
   <h2>⚙️ Configuration Animex</h2>
 
-  <h3>🗂️ Base des licences (fichier partagé)</h3>
-  <span class="note">Le fichier <code>.json</code> de la base, dans le dossier partagé (lecteur réseau, OneDrive/Teams synchronisé…). Tous les postes choisissent le même fichier. Chrome ne laisse pas taper un chemin : on le désigne avec l'explorateur, une fois.</span>
-  <div id="baseFichierEtat" class="note" style="font-weight:bold;color:#2c3e50;"></div>
-  <button id="baseChoisir" type="button" style="margin-top: 6px;">Choisir le fichier existant…</button>
-  <button id="baseCreer" type="button" style="margin-top: 6px;">Créer une nouvelle base…</button>
+  <h3>🗂️ Base des licences</h3>
+  <span class="note">La page de la base (<code>licences.html</code>) et son fichier <code>.json</code> sont sur le disque réseau. Indiquez ici le chemin de la page : le bouton 📂 Base sur Animex l'ouvrira.</span>
+  <label for="cheminBase">Chemin de licences.html :</label>
+  <input type="text" id="cheminBase" style="width: 100%; padding: 8px; margin: 6px 0; font-family: monospace;" placeholder="\\serveur\partage\Licences\licences.html  ou  Z:\Licences\licences.html">
+  <button id="baseEnregistrer" type="button" style="margin-top: 6px;">Enregistrer le chemin</button>
   <button id="baseOuvrir" type="button" style="margin-top: 6px;">Ouvrir la base</button>
+  <div id="baseEtat" class="note" style="margin-top:6px;"></div>
+  <span class="note">⚠️ Pour que la base parle à Animex : <b>chrome://extensions</b> → Animex Toolkit → Détails → activer <b>« Autoriser l'accès aux URL de fichier »</b>.</span>
 
   <h3>📧 Template Commission</h3>
   <label for="template">Modèle d'email :</label>
@@ -70,7 +72,6 @@
   <span id="status">Sauvegardé !</span>
 
   <script src="options.js"></script>
-  <script src="base-fichier.js"></script>
   <script src="options-base.js"></script>
 </body>
 </html>
