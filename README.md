@@ -46,6 +46,7 @@ La base est UN fichier .json dans un dossier partagé (lecteur réseau, OneDrive
 
 - Sur Animex, page « Applications for animal experiments » : 📥 Collecter les licences (en bas à gauche), puis 📂 Base pour les écrire dans le fichier.
 - La collecte lit la liste des demandes du canton, puis le détail (animaux, animaleries, charges) seulement des demandes modifiées. Lente exprès : 1 appel / 5 s, 100 appels max par clic.
+- Historique des statuts (bouton Versions d'Animex) → Soumis le, Reçu le, collaboratrice (si vide), révision, Q1-Q3/R1-R2 (avant la CEA), CEA le, CEA Q/R (après), Préavis le, Date décision (Approved on hold). Affiché aussi dans le panneau de chaque licence.
 - La page reprend les 56 colonnes de l'Excel. Colonnes Animex réécrites à chaque collecte, les autres saisies à la main.
 - Plusieurs personnes en même temps : chaque champ est horodaté ; à l'enregistrement on relit le fichier et seuls les champs modifiés sont reportés (le plus récent gagne). La page relit le fichier toutes les 15 s.
 - Filtres sous chaque en-tête, comme dans Excel : texte « contient », menus pour les colonnes à peu de valeurs (Type, Décision…), et pour dates/nombres « >01.01.2026 », « <=31.12.2026 », « >10 ».

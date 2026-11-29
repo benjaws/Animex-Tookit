@@ -27,26 +27,26 @@ const COLONNES = [
   { k: 'nbLarvesGM', t: 'nb larves/enbryons GM', court: 'nb larves/embryons GM', g: 'Animaux', src: 'animex' },
   { k: 'commonAM', t: 'Common A/M', g: 'Animaux' },
   { k: 'soumisLe', t: 'Soumis le', g: 'Suivi DAVI', src: 'animex', vue: 1, date: 1 },
-  { k: 'recuLe', t: 'Reçu le', g: 'Suivi DAVI', date: 1 },
-  { k: 'collaboratrice', t: 'collaboratrice DAVI', g: 'Suivi DAVI', vue: 1 },
-  { k: 'renvoyeeRevision', t: 'Renvoyée pour revision le', g: 'Suivi DAVI', date: 1 },
-  { k: 'recuLe2', t: 'Reçu le', court: 'Reçu le (après révision)', g: 'Suivi DAVI', date: 1 },
-  { k: 'q1', t: 'Q1 le', g: 'Suivi DAVI', date: 1 },
-  { k: 'r1', t: 'R1 le', g: 'Suivi DAVI', date: 1 },
-  { k: 'q2', t: 'Q2 le', g: 'Suivi DAVI', date: 1 },
-  { k: 'r2', t: 'R2 le', g: 'Suivi DAVI', date: 1 },
-  { k: 'q3', t: 'Q3', g: 'Suivi DAVI', date: 1 },
+  { k: 'recuLe', t: 'Reçu le', g: 'Suivi DAVI', date: 1, src: 'animex' },
+  { k: 'collaboratrice', t: 'collaboratrice DAVI', g: 'Suivi DAVI', vue: 1, src: 'animexSiVide' },
+  { k: 'renvoyeeRevision', t: 'Renvoyée pour revision le', g: 'Suivi DAVI', date: 1, src: 'animex' },
+  { k: 'recuLe2', t: 'Reçu le', court: 'Reçu le (après révision)', g: 'Suivi DAVI', date: 1, src: 'animex' },
+  { k: 'q1', t: 'Q1 le', g: 'Suivi DAVI', date: 1, src: 'animex' },
+  { k: 'r1', t: 'R1 le', g: 'Suivi DAVI', date: 1, src: 'animex' },
+  { k: 'q2', t: 'Q2 le', g: 'Suivi DAVI', date: 1, src: 'animex' },
+  { k: 'r2', t: 'R2 le', g: 'Suivi DAVI', date: 1, src: 'animex' },
+  { k: 'q3', t: 'Q3', g: 'Suivi DAVI', date: 1, src: 'animex' },
   { k: 'cea', t: 'CEA O/N/S (oui, non, simplifié)', court: 'CEA O/N/S', g: 'Commission (CEA)' },
   { k: 'ceaNote', t: '', court: '(colonne sans titre)', g: 'Commission (CEA)' },
-  { k: 'ceaLe', t: 'CEA le', g: 'Commission (CEA)', date: 1 },
+  { k: 'ceaLe', t: 'CEA le', g: 'Commission (CEA)', date: 1, src: 'animex' },
   { k: 'comm1', t: '1er comm.', g: 'Commission (CEA)' },
   { k: 'comm2', t: '2ème comm.', g: 'Commission (CEA)' },
-  { k: 'qCea', t: 'Q CEA O/N', g: 'Commission (CEA)' },
-  { k: 'ceaQ1', t: 'CEA Q1', g: 'Commission (CEA)', date: 1 },
-  { k: 'ceaR1', t: 'CEA R1', g: 'Commission (CEA)', date: 1 },
-  { k: 'ceaQ2', t: 'CEA Q2', g: 'Commission (CEA)', date: 1 },
-  { k: 'ceaR2', t: 'CEA R2', g: 'Commission (CEA)', date: 1 },
-  { k: 'preavisLe', t: 'Préavis le', g: 'Commission (CEA)', date: 1 },
+  { k: 'qCea', t: 'Q CEA O/N', g: 'Commission (CEA)', src: 'animex' },
+  { k: 'ceaQ1', t: 'CEA Q1', g: 'Commission (CEA)', date: 1, src: 'animex' },
+  { k: 'ceaR1', t: 'CEA R1', g: 'Commission (CEA)', date: 1, src: 'animex' },
+  { k: 'ceaQ2', t: 'CEA Q2', g: 'Commission (CEA)', date: 1, src: 'animex' },
+  { k: 'ceaR2', t: 'CEA R2', g: 'Commission (CEA)', date: 1, src: 'animex' },
+  { k: 'preavisLe', t: 'Préavis le', g: 'Commission (CEA)', date: 1, src: 'animex' },
   { k: 'recoCea', t: 'Recommandation CEA', g: 'Commission (CEA)' },
   { k: 'decision', t: 'Décision', g: 'Décision', src: 'animex', vue: 1 },
   { k: 'decisionFormM', t: 'Décision Form M', g: 'Décision' },
@@ -214,9 +214,15 @@ const TYPES = {
   PERSONNEL_SUPPLEMENTARY: 'SP',
 };
 const STATUTS = {
-  DRAFT: 'Brouillon', SUBMITTED: 'Soumise', RECEIVED: 'Reçue', IN_REVISION: 'En révision',
+  DRAFT: 'Brouillon', DRAFT_PENDING_RM: 'Brouillon (RM)', DRAFT_PENDING_SDI: 'Brouillon (SDI)', DRAFT_PENDING_AWOI: 'Brouillon (AWOI)',
+  SUBMITTED: 'Soumise', RECEIVED: 'Reçue',
+  RETURNED_FOR_ANSWER: 'Renvoyée pour réponse', RESUBMITTED_WITH_ANSWER: 'Resoumise avec réponse',
+  RETURNED_FOR_REWRITE: 'Renvoyée pour révision', RETURNED_FOR_REWRITE_PENDING_SDI: 'Révision (SDI)',
+  RETURNED_FOR_REWRITE_PENDING_AWO: 'Révision (AWOI)', RETURNED_FOR_REWRITE_PENDING_AWOI: 'Révision (AWOI)',
+  RESUBMITTED_WITH_REWRITE: 'Resoumise après révision',
   AWAITING_CM_STATEMENT: 'Attente préavis CEA', CM_STATEMENT_SUBMITTED: 'Préavis CEA rendu',
-  APPROVED: 'Autorisée', REJECTED: 'Refusée', WITHDRAWN: 'Retirée', EXPIRED: 'Échue', TERMINATED: 'Terminée',
+  APPROVED_ON_HOLD: 'Autorisée (délai de recours)', DECIDING_DEADLINE: 'Délai de recours', APPEALED: 'Recours',
+  APPROVED: 'Autorisée', REJECTED: 'Refusée', WITHDRAWN: 'Retirée', REPLACED: 'Remplacée', EXPIRED: 'Échue', TERMINATED: 'Terminée',
 };
 const DECISIONS_FINALES = { APPROVED: 'Autorisée', REJECTED: 'Refusée', WITHDRAWN: 'Retirée' };
 
@@ -268,6 +274,7 @@ function versColonnes(d) {
     const especes = [...new Set((d.detail.lots || []).map(l => l.espece).filter(Boolean))];
     if (especes.length) v.espece = especes.join(', ');
   }
+  if (Array.isArray(d.historique) && d.historique.length) Object.assign(v, colonnesHistorique(d.historique));
   if (d.autorisation && !d.autorisation.erreur) {
     const ch = d.autorisation.charges || [];
     v.chargesDavi = ch.length ? 'O' : 'N';
@@ -276,6 +283,57 @@ function versColonnes(d) {
   return v;
 }
 
+/**
+ * Historique des statuts → colonnes de suivi.
+ * Phase DAVI = avant le 1er « Awaiting CM Statement », phase CEA = après.
+ *  Soumis le = 1er Submitted · Reçu le = 1er Received (collaboratrice = qui l'a reçue)
+ *  Renvoyée pour révision = 1er Returned for rewrite · Reçu le (2) = 1er Received après Resubmitted with rewrite
+ *  Q1-Q3 / R1-R2 = Returned for answer / Resubmitted with answer en phase DAVI
+ *  CEA le = 1er Awaiting CM Statement · CEA Q/R = Returned/Resubmitted for answer en phase CEA
+ *  Préavis le = 1er Received après le dernier Awaiting CM Statement
+ *  Date décision = Approved on hold (sinon Approved / Refusée / Retirée)
+ */
+function colonnesHistorique(h) {
+  const v = {};
+  const jour = e => e ? dateCH(e.d) : '';
+  const premier = (st, apres = '') => h.find(e => e.s === st && e.d > apres);
+  const sub = premier('SUBMITTED'); v.soumisLe = jour(sub);
+  const rec = premier('RECEIVED');
+  v.recuLe = jour(rec);
+  if (rec && rec.p && !/^system$/i.test(rec.p)) v.collaboratrice = rec.p;
+  const rev = premier('RETURNED_FOR_REWRITE'); v.renvoyeeRevision = jour(rev);
+  const resub = rev && premier('RESUBMITTED_WITH_REWRITE', rev.d);
+  if (resub) v.recuLe2 = jour(premier('RECEIVED', resub.d));
+  const cea = premier('AWAITING_CM_STATEMENT');
+  v.ceaLe = jour(cea);
+  const finDavi = cea ? cea.d : '\uffff';
+  // Paires question/réponse dans l'ordre
+  const paires = (debut, fin) => {
+    const out = [];
+    h.forEach(e => {
+      if (e.d <= debut || e.d >= fin) return;
+      if (e.s === 'RETURNED_FOR_ANSWER') out.push({ q: e });
+      else if (e.s === 'RESUBMITTED_WITH_ANSWER' && out.length && !out[out.length - 1].r) out[out.length - 1].r = e;
+    });
+    return out;
+  };
+  const davi = paires('', finDavi);
+  ['1', '2', '3'].forEach((n, i) => { if (davi[i]) { v['q' + n] = jour(davi[i].q); if (n !== '3') v['r' + n] = jour(davi[i].r); } });
+  if (cea) {
+    const pc = paires(cea.d, '\uffff');
+    v.qCea = pc.length ? 'O' : 'N';
+    ['1', '2'].forEach((n, i) => { if (pc[i]) { v['ceaQ' + n] = jour(pc[i].q); v['ceaR' + n] = jour(pc[i].r); } });
+    const dernierCea = [...h].reverse().find(e => e.s === 'AWAITING_CM_STATEMENT');
+    v.preavisLe = jour(premier('RECEIVED', dernierCea.d));
+  }
+  const decision = premier('APPROVED_ON_HOLD') || premier('APPROVED') || premier('REJECTED') || premier('WITHDRAWN');
+  if (decision) v.dateDecision = jour(decision);
+  return v;
+}
+
+function poserHistorique(ligne, h) {
+  if (Array.isArray(h) && h.length && JSON.stringify(ligne._historique || []) !== JSON.stringify(h)) poser(ligne, '_historique', h);
+}
 function trouverLigne(v) {
   // Inclut les lignes supprimées : une licence supprimée ne revient pas à la collecte suivante
   return chercherMeme(base.lignes, v, true);
@@ -303,6 +361,7 @@ async function fusionnerAnimex({ silencieux } = {}) {
       if (poser(ligne, k, val)) change = true;
     }
     if (ligne._animexId !== d.id) poser(ligne, '_animexId', d.id);
+    poserHistorique(ligne, d.historique);
     if (change) majs++;
   });
   chrome.storage.local.set({ [CLE_FUSION_LOCALE]: collecte.maj || maintenant() });
@@ -478,9 +537,17 @@ function ouvrir(cle) {
       : `<input name="${c.k}" id="f_${c.k}" value="${v}"${c.date ? ' placeholder="jj.mm.aaaa"' : ''}>`;
     return `<div class="champ ${c.src ? 'animex' : ''}"><label for="f_${c.k}">${echappe(libelle(c))}${pastille}</label>${champ}</div>`;
   }).join('') + '</fieldset>').join('');
+  $('#formulaire').insertAdjacentHTML('beforeend', blocHistorique(l));
   $('#panneau').hidden = false;
   desarmerSuppression();
   afficher();
+}
+function blocHistorique(l) {
+  const h = l._historique;
+  if (!Array.isArray(h) || !h.length) return '';
+  return `<fieldset class="historique"><legend>Historique Animex</legend><table>` +
+    [...h].reverse().map(e => `<tr><td>${echappe(STATUTS[e.s] || e.s)}</td><td>${echappe(new Date(e.d).toLocaleString('fr-CH', { dateStyle: 'short', timeStyle: 'short' }))}</td><td>${echappe(e.p)}</td></tr>`).join('') +
+    '</table></fieldset>';
 }
 function fermer() { ligneOuverte = null; $('#panneau').hidden = true; afficher(); }
 /** Après une relecture du fichier : met à jour les champs, sauf celui en cours de saisie. */
@@ -532,6 +599,7 @@ async function remplirDepuisAnimex(cle, numero) {
       if (poser(cible, k, val)) n++;
     }
     if (cible._animexId !== r.demande.id) poser(cible, '_animexId', r.demande.id);
+    poserHistorique(cible, r.demande.historique);
     await synchroniser();
     ouvrir(cible._cle);
     bandeau(`✅ ${echappe(v.numCantonal)} (N° ${echappe(v.noNational)}) : ${n} champ(s) rempli(s) depuis Animex` + (autre ? ' — elle existait déjà dans la base, ouverte à la place.' : '.') + (r.portail && r.portail.includes('-t.') ? ' <span class="alerte">(portail de TEST)</span>' : ''));
