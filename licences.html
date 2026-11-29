@@ -19,6 +19,7 @@
       <option value="action">Avec une action</option>
     </select>
     <label class="bascule"><input type="checkbox" id="toutesColonnes"> Toutes les colonnes</label>
+    <button id="btnEffacerFiltres" class="petit" hidden>✕ Effacer les filtres</button>
     <button id="btnAjouter">＋ Ligne</button>
     <button id="btnFusion" title="Reprendre les dernières données collectées sur Animex">🔄 Animex</button>
     <button id="btnImporter" title="Coller depuis Excel">📋 Importer Excel</button>
@@ -52,6 +53,10 @@
   <div class="panneau-tete">
     <h2 id="panneauTitre"></h2>
     <button id="btnFermer" title="Fermer (Échap)">✕</button>
+  </div>
+  <div class="panneau-actions">
+    <button id="btnRemplirAnimex" class="primaire">🔎 Remplir depuis Animex</button>
+    <span class="aide">Nouvelle ligne : tapez le n° cantonal ou national puis Tab, la recherche part toute seule (onglet Animex connecté requis).</span>
   </div>
   <p class="legende"><span class="pastille">Animex</span> = rempli par la collecte, réécrit à chaque mise à jour. <span class="pastille vide">Animex si vide</span> = rempli seulement si la case est vide.</p>
   <form id="formulaire" autocomplete="off"></form>

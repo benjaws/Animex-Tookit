@@ -166,3 +166,25 @@ chrome.runtime.onMessage.addListener((message) => {
         chrome.tabs.create({ url: chrome.runtime.getURL('licences.html') });
     }
 });
+
+// Base des licences → onglet Animex connecté : chercher une licence par numéro
+const PORTAILS_ANIMEX = ['https://www.animex-ch.blv.admin.ch/*', 'https://www.animex-ch-t.blv.admin.ch/*'];
+chrome.runtime.onMessage.addListener((message, _exp, repondre) => {
+    if (message?.type !== 'chercher-licence-animex') return;
+    (async () => {
+        const onglets = await chrome.tabs.query({ url: PORTAILS_ANIMEX });
+        // Production d'abord, puis l'onglet utilisé le plus récemment
+        onglets.sort((a, b) => (a.url.includes('-t.') - b.url.includes('-t.')) || ((b.lastAccessed || 0) - (a.lastAccessed || 0)));
+        if (!onglets.length) return { erreur: 'aucun-onglet' };
+        let derniere = { erreur: 'session' };
+        for (const o of onglets) {
+            try {
+                const r = await chrome.tabs.sendMessage(o.id, { type: 'animex-chercher-licence', numero: message.numero });
+                if (r && r.erreur !== 'session') return r;
+                if (r) derniere = r;
+            } catch { /* onglet sur la page de connexion : pas de script */ }
+        }
+        return derniere;
+    })().then(repondre, e => repondre({ erreur: String(e.message || e) }));
+    return true;
+});

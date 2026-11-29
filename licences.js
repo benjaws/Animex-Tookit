@@ -244,3 +244,70 @@ function afficherBoutonLicences() {
 }
 
 setInterval(() => { if (typeof extensionActivee !== 'undefined' && extensionActivee) afficherBoutonLicences(); }, 1000);
+
+// ============================================================
+// 🔎 RECHERCHE D'UNE LICENCE À LA DEMANDE (depuis la page de la base)
+// ============================================================
+// La base envoie { type: 'animex-chercher-licence', numero } via le background
+// à un onglet Animex ouvert et connecté. On cherche d'abord dans la dernière
+// collecte (0 appel), sinon on parcourt la liste du canton page par page.
+// Ensuite : détail + autorisation de CETTE licence seulement (2 appels).
+
+function licNormaliserNumero(n) {
+    return String(n || '').trim().toUpperCase().replace(/\s+/g, '').replace(/^N[-\s]?/, '');
+}
+function licCorrespond(x, cible) {
+    return licNormaliserNumero(x.nationalNumber) === cible || licNormaliserNumero(x.cantonalNumber) === cible;
+}
+
+async function chercherLicence(numero) {
+    const cible = licNormaliserNumero(numero);
+    if (!cible) throw new Error('numéro vide');
+    const compteur = { n: 0 };
+    const stock = await licLireStockage();
+    let resume = Object.values(stock.demandes || {}).find(d => licCorrespond(d, cible)) || null;
+
+    if (!resume) {
+        // Toutes les demandes du canton, y compris échues (INVALID)
+        for (let page = 0; page < 15 && !resume; page++) {
+            if (compteur.n > 0) await licAttendre(2500);
+            compteur.n++;
+            const url = `${BASE_URL}${API_FORM_A_PREFIX}dto?page=${page}&size=${LIC_TAILLE_PAGE}&direction=DESC&property=nationalNumber`
+                + '&activestatus=DRAFT&activestatus=PENDING&activestatus=VALID&activestatus=INVALID&checkCanton=true';
+            const json = await licJson(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json, text/plain, */*', 'Accept-Language': 'EN' },
+                body: '{}'
+            }, 'recherche licence');
+            const contenu = Array.isArray(json.content) ? json.content : [];
+            const trouve = contenu.find(x => licCorrespond(x, cible));
+            if (trouve) resume = licResumerListe(trouve);
+            if (json.last !== false || contenu.length === 0) break;
+        }
+    }
+    if (!resume) return { trouve: false };
+
+    const d = Object.assign({}, resume);
+    if (compteur.n > 0) await licAttendre(2500);
+    d.detail = licResumerDetail(await licJson(`${BASE_URL}${API_FORM_A_PREFIX}${d.id}`, undefined, 'détail licence'));
+    if (LIC_STATUTS_AUTORISES.includes(d.applicationStatus)) {
+        await licAttendre(2500);
+        try { d.autorisation = licResumerAutorisation(await licJson(`${BASE_URL}${API_AUTH_PREFIX}${d.id}/summary`, undefined, 'autorisation licence')); }
+        catch (e) { d.autorisation = { erreur: String(e.message || e) }; }
+    }
+    // Garder la collecte cohérente
+    const s2 = await licLireStockage();
+    s2.demandes = s2.demandes || {};
+    s2.demandes[d.id] = d;
+    await licEcrireStockage({ maj: s2.maj || new Date().toISOString(), demandes: s2.demandes });
+    return { trouve: true, demande: d, portail: location.host };
+}
+
+chrome.runtime.onMessage.addListener((message, _exp, repondre) => {
+    if (message?.type !== 'animex-chercher-licence') return;
+    if (typeof extensionActivee === 'undefined' || !extensionActivee) { repondre({ erreur: 'session' }); return; }
+    chercherLicence(message.numero)
+        .then(r => repondre(r))
+        .catch(e => repondre({ erreur: String(e.message || e) }));
+    return true; // réponse asynchrone
+});

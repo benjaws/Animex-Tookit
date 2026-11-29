@@ -48,6 +48,8 @@ La base est UN fichier .json dans un dossier partagé (lecteur réseau, OneDrive
 - La collecte lit la liste des demandes du canton, puis le détail (animaux, animaleries, charges) seulement des demandes modifiées. Lente exprès : 1 appel / 5 s, 100 appels max par clic.
 - La page reprend les 56 colonnes de l'Excel. Colonnes Animex réécrites à chaque collecte, les autres saisies à la main.
 - Plusieurs personnes en même temps : chaque champ est horodaté ; à l'enregistrement on relit le fichier et seuls les champs modifiés sont reportés (le plus récent gagne). La page relit le fichier toutes les 15 s.
+- Filtres sous chaque en-tête, comme dans Excel : texte « contient », menus pour les colonnes à peu de valeurs (Type, Décision…), et pour dates/nombres « >01.01.2026 », « <=31.12.2026 », « >10 ».
+- Nouvelle ligne : taper le n° cantonal ou national puis Tab → la base demande la licence à un onglet Animex connecté et remplit les colonnes Animex (bouton 🔎 Remplir depuis Animex pour relancer). 1 à 3 appels seulement si la licence est dans la dernière collecte.
 - 📋 Importer Excel : copier-coller du tableau existant, avec la ligne d'en-têtes. ⬇ CSV pour Excel, 💾 Copie JSON.
 
 ⚙️ Configuration (Page d'Options)

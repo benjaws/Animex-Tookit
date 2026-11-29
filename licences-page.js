@@ -156,10 +156,11 @@ async function synchroniser() {
   }
 }
 /** Même licence déjà créée par quelqu'un d'autre (même n° national ou cantonal) ? */
-function chercherMeme(lignes, loc) {
+function chercherMeme(lignes, loc, avecSupprimees = false) {
   const nat = String(loc.noNational || '').trim(), can = String(loc.numCantonal || '').trim().toUpperCase();
-  return lignes.find(l => nat && String(l.noNational || '').trim() === nat)
-      || lignes.find(l => can && String(l.numCantonal || '').trim().toUpperCase() === can);
+  const vivantes = avecSupprimees ? lignes : lignes.filter(l => !l._supprime);
+  return vivantes.find(l => nat && String(l.noNational || '').trim() === nat)
+      || vivantes.find(l => can && String(l.numCantonal || '').trim().toUpperCase() === can);
 }
 /** Le fichier a-t-il changé (autre poste) ? */
 async function surveiller() {
@@ -276,7 +277,8 @@ function versColonnes(d) {
 }
 
 function trouverLigne(v) {
-  return chercherMeme(base.lignes, v);
+  // Inclut les lignes supprimées : une licence supprimée ne revient pas à la collecte suivante
+  return chercherMeme(base.lignes, v, true);
 }
 
 async function fusionnerAnimex({ silencieux } = {}) {
@@ -336,20 +338,89 @@ function colonnesVisibles() {
   return $('#toutesColonnes').checked ? COLONNES : COLONNES.filter(c => c.vue);
 }
 
+// --- Filtres par colonne (ligne sous les en-têtes, comme les filtres Excel) ---
+// Texte : « contient » (sans tenir compte des accents/majuscules).
+// Dates et nombres : aussi « >01.01.2026 », « <=31.12.2026 », « 2026 », « >10 ».
+// « (vide) » / « (rempli) » dans les menus déroulants.
+const filtresCol = {};
+const MAX_CHOIX_MENU = 15;
+
+function testerFiltre(col, valeur, filtre) {
+  const v = String(valeur ?? '').trim();
+  if (filtre === '∅') return v === '';
+  if (filtre === '✓') return v !== '';
+  if (filtre.startsWith('=')) return normal(v) === normal(filtre.slice(1));
+  const m = filtre.match(/^(<=|>=|<|>)\s*(.+)$/);
+  if (m) {
+    let a, b;
+    if (col.date) { a = versDate(v)?.getTime(); b = versDate(m[2])?.getTime() ?? (/^\d{4}$/.test(m[2]) ? new Date(+m[2], 0, 1).getTime() : undefined); }
+    else { a = parseFloat(v.replace(',', '.')); b = parseFloat(m[2].replace(',', '.')); }
+    if (a == null || b == null || isNaN(a) || isNaN(b)) return false;
+    return m[1] === '<' ? a < b : m[1] === '>' ? a > b : m[1] === '<=' ? a <= b : a >= b;
+  }
+  return normal(v).includes(normal(filtre));
+}
+
 function lignesFiltrees() {
-  const q = $('#recherche').value.trim().toLowerCase();
+  const q = normal($('#recherche').value);
   const f = $('#filtre').value;
   const dans3mois = new Date(); dans3mois.setMonth(dans3mois.getMonth() + 3);
   const aujourdhui = new Date();
+  const actifs = Object.entries(filtresCol).filter(([, v]) => v !== '');
   return base.lignes.filter(l => {
     if (l._supprime) return false;
-    if (q && !COLONNES.some(c => String(l[c.k] ?? '').toLowerCase().includes(q))) return false;
+    if (q && !COLONNES.some(c => normal(l[c.k]).includes(q))) return false;
+    for (const [k, v] of actifs) if (!testerFiltre(PAR_CLE[k], l[k], v)) return false;
     if (f === 'encours') return !String(l.decision || '').trim();
     if (f === 'autorisees') return /autoris|accord|oui|^o$/i.test(l.decision || '');
     if (f === 'echeance') { const d = versDate(l.finValidite); return d && d >= aujourdhui && d <= dans3mois; }
     if (f === 'action') return !!String(l.action || '').trim();
     return true;
   }).sort((a, b) => comparer(a, b, tri.k) * tri.sens);
+}
+
+/** Valeurs distinctes d'une colonne, si elles sont peu nombreuses (→ menu déroulant). */
+function choixColonne(c) {
+  if (c.long || c.date) return null;
+  const vals = new Set();
+  for (const l of base.lignes) {
+    if (l._supprime) continue;
+    const v = String(l[c.k] ?? '').trim();
+    if (v) vals.add(v);
+    if (vals.size > MAX_CHOIX_MENU) return null;
+  }
+  return vals.size >= 1 ? [...vals].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true })) : null;
+}
+
+let _signatureEntetes = '';
+function afficherEntetes(cols) {
+  // On ne reconstruit les filtres que si les colonnes ou leurs menus changent :
+  // sinon la saisie dans un filtre perdrait le focus.
+  const menus = cols.map(c => choixColonne(c));
+  const sig = cols.map((c, i) => c.k + ':' + (menus[i] || []).join('|')).join(';');
+  const thead = $('#tableau thead');
+  if (sig !== _signatureEntetes) {
+    _signatureEntetes = sig;
+    thead.innerHTML = '<tr class="titres">' + cols.map(c =>
+      `<th data-k="${c.k}" title="${echappe(c.t || libelle(c))} · cliquer pour trier">${echappe(libelle(c))}</th>`).join('') + '</tr>'
+      + '<tr class="filtres">' + cols.map((c, i) => {
+        const val = filtresCol[c.k] || '';
+        if (menus[i]) {
+          const opts = [['', 'tous'], ['∅', '(vide)'], ['✓', '(rempli)']].concat(menus[i].map(v => ['=' + v, v]));
+          return `<th><select data-filtre="${c.k}" class="${val ? 'actif' : ''}">` + opts.map(([v, t]) =>
+            `<option value="${echappe(v)}"${v === val ? ' selected' : ''}>${echappe(t)}</option>`).join('') + '</select></th>';
+        }
+        const aide = c.date ? 'ex. 2026, >01.01.2026' : (['nbWT', 'nbGM', 'nbMutants', 'nbLarvesWT', 'nbLarvesGM', 'dg'].includes(c.k) ? 'ex. >10' : 'filtrer…');
+        return `<th><input data-filtre="${c.k}" value="${echappe(val)}" placeholder="${aide}" class="${val ? 'actif' : ''}"></th>`;
+      }).join('') + '</tr>';
+  }
+  thead.querySelectorAll('tr.titres th').forEach(th => {
+    th.classList.toggle('tri-asc', th.dataset.k === tri.k && tri.sens > 0);
+    th.classList.toggle('tri-desc', th.dataset.k === tri.k && tri.sens < 0);
+  });
+  const n = Object.values(filtresCol).filter(Boolean).length + ($('#recherche').value.trim() ? 1 : 0) + ($('#filtre').value !== 'toutes' ? 1 : 0);
+  $('#btnEffacerFiltres').hidden = n === 0;
+  $('#btnEffacerFiltres').textContent = `✕ Effacer les filtres (${n})`;
 }
 
 function classeStatut(s) {
@@ -361,8 +432,7 @@ function classeStatut(s) {
 
 function afficher() {
   const cols = colonnesVisibles();
-  $('#tableau thead').innerHTML = '<tr>' + cols.map(c =>
-    `<th data-k="${c.k}" title="${echappe(c.t || libelle(c))}" class="${tri.k === c.k ? (tri.sens > 0 ? 'tri-asc' : 'tri-desc') : ''}">${echappe(libelle(c))}</th>`).join('') + '</tr>';
+  afficherEntetes(cols);
   const lignes = lignesFiltrees();
   const dans3mois = new Date(); dans3mois.setMonth(dans3mois.getMonth() + 3);
   const auj = new Date();
@@ -424,6 +494,65 @@ function rafraichirPanneau() {
   const par = l._par ? ` · modifié par ${l._par}` : '';
   $('#panneauTitre').textContent = ([l.numCantonal, l.noNational && `(N° ${l.noNational})`].filter(Boolean).join(' ') || 'Nouvelle ligne') + par;
 }
+
+// --- Remplir une ligne depuis Animex (via l'extension et un onglet Animex connecté) ---
+const MESSAGES_ANIMEX = {
+  'aucun-onglet': 'Ouvrez Animex dans un onglet et connectez-vous, puis réessayez.',
+  'session': 'L\'onglet Animex n\'est pas connecté (session expirée ?). Reconnectez-vous, puis réessayez.',
+};
+let _rechercheEnCours = false;
+async function remplirDepuisAnimex(cle, numero) {
+  if (!EXTENSION || !chrome.runtime?.sendMessage) { bandeau('Recherche Animex possible seulement depuis l\'extension.', true); return; }
+  numero = String(numero || '').trim();
+  if (!numero) { bandeau('Saisissez d\'abord le numéro cantonal ou national.', true); return; }
+  if (_rechercheEnCours) return;
+  _rechercheEnCours = true;
+  const btn = $('#btnRemplirAnimex');
+  btn.disabled = true; btn.textContent = '⏳ Recherche sur Animex…';
+  try {
+    const r = await chrome.runtime.sendMessage({ type: 'chercher-licence-animex', numero });
+    if (!r) throw new Error('pas de réponse de l\'extension');
+    if (r.erreur) { bandeau(MESSAGES_ANIMEX[r.erreur] || ('Animex : ' + echappe(r.erreur)), true); return; }
+    if (!r.trouve) { bandeau(`Aucune licence « ${echappe(numero)} » trouvée sur Animex (canton).`, true); return; }
+    const v = versColonnes(r.demande);
+    // La ligne a pu être fusionnée entre-temps avec une ligne du fichier (même numéro)
+    const ligne = base.lignes.find(x => x._cle === cle && !x._supprime) || chercherMeme(base.lignes, v) || nouvelleLigne();
+    // Déjà dans la base sous une autre ligne ? On complète celle-là.
+    const autre = chercherMeme(base.lignes.filter(x => x._cle !== cle && !x._supprime), v);
+    let cible = ligne;
+    if (autre) {
+      cible = autre;
+      if (!COLONNES.some(c => c.k !== 'numCantonal' && c.k !== 'noNational' && String(ligne[c.k] ?? '').trim())) poser(ligne, '_supprime', maintenant());
+    }
+    let n = 0;
+    for (const [k, val] of Object.entries(v)) {
+      const col = PAR_CLE[k];
+      if (!col || val === '' || val == null) continue;
+      if (col.src === 'animexSiVide' && String(cible[k] || '').trim()) continue;
+      if (poser(cible, k, val)) n++;
+    }
+    if (cible._animexId !== r.demande.id) poser(cible, '_animexId', r.demande.id);
+    await synchroniser();
+    ouvrir(cible._cle);
+    bandeau(`✅ ${echappe(v.numCantonal)} (N° ${echappe(v.noNational)}) : ${n} champ(s) rempli(s) depuis Animex` + (autre ? ' — elle existait déjà dans la base, ouverte à la place.' : '.') + (r.portail && r.portail.includes('-t.') ? ' <span class="alerte">(portail de TEST)</span>' : ''));
+  } catch (e) {
+    bandeau('Recherche Animex impossible : ' + echappe(e.message || e), true);
+  } finally {
+    _rechercheEnCours = false;
+    btn.disabled = false; btn.textContent = '🔎 Remplir depuis Animex';
+  }
+}
+$('#btnRemplirAnimex').addEventListener('click', () => {
+  const l = base.lignes.find(x => x._cle === ligneOuverte);
+  if (l) remplirDepuisAnimex(l._cle, l.noNational || l.numCantonal);
+});
+// Numéro saisi sur une ligne encore vide → recherche automatique en quittant le champ
+$('#formulaire').addEventListener('change', e => {
+  if (e.target.name !== 'numCantonal' && e.target.name !== 'noNational') return;
+  const l = base.lignes.find(x => x._cle === ligneOuverte);
+  if (!l || String(l.titre || '').trim() || !e.target.value.trim()) return;
+  remplirDepuisAnimex(l._cle, e.target.value);
+});
 
 $('#formulaire').addEventListener('input', e => {
   const l = base.lignes.find(x => x._cle === ligneOuverte);
@@ -552,7 +681,20 @@ function copieDeSecours() {
 // ------------------------------------------------------------
 // Événements
 // ------------------------------------------------------------
+$('#tableau thead').addEventListener('input', e => {
+  const k = e.target.dataset?.filtre; if (!k) return;
+  filtresCol[k] = e.target.value;
+  e.target.classList.toggle('actif', !!e.target.value);
+  afficher();
+});
+$('#btnEffacerFiltres').addEventListener('click', () => {
+  for (const k in filtresCol) delete filtresCol[k];
+  $('#recherche').value = ''; $('#filtre').value = 'toutes';
+  _signatureEntetes = '';
+  afficher();
+});
 $('#tableau thead').addEventListener('click', e => {
+  if (e.target.closest('tr.filtres')) return;
   const k = e.target.closest('th')?.dataset.k; if (!k) return;
   tri = tri.k === k ? { k, sens: -tri.sens } : { k, sens: 1 };
   afficher();
