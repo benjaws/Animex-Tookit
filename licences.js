@@ -123,6 +123,19 @@ function licResumerHistorique(versions) {
         .sort((a, b) => String(a.d).localeCompare(String(b.d)));
 }
 
+/** Commissaires désignés (onglet Commission), via le lecteur de content.js. */
+function licResumerCommission(json) {
+    const membres = (typeof trouverMembresCommission === 'function' ? trouverMembresCommission(json) : null) || [];
+    return membres
+        .filter(m => !m?.roleAbbreviation || /^CM$/i.test(m.roleAbbreviation))
+        .map(m => {
+            const p = m?.person || m || {};
+            return (p.fullName || `${p.firstName || ''} ${p.lastName || ''}`).trim();
+        })
+        .filter((n, i, t) => n && t.indexOf(n) === i);
+}
+const licPasseeEnCea = d => Array.isArray(d.historique) && d.historique.some(e => e.s === 'AWAITING_CM_STATEMENT');
+
 /** Charges de l'autorisation (restrictions générales + spécifiques). */
 function licResumerAutorisation(a) {
     // Charges = « Requirements » + « Special provisions » (comme le bouton CHARGES).
@@ -166,13 +179,14 @@ async function collecterLicences(majBouton) {
                 delete demandes[x.id].detail;
                 delete demandes[x.id].autorisation;
                 delete demandes[x.id].historique;
+                delete demandes[x.id].commission;
             }
         });
         // Les demandes qui ne sont plus dans la liste (expirées…) restent en mémoire
         Object.keys(anciennes).forEach(id => { if (!demandes[id]) demandes[id] = anciennes[id]; });
 
         const aFaire = liste.map(x => demandes[x.id]).filter(d =>
-            !d.detail || !d.historique || (LIC_STATUTS_AUTORISES.includes(d.applicationStatus) && !d.autorisation));
+            !d.detail || !d.historique || (licPasseeEnCea(d) && !d.commission) || (LIC_STATUTS_AUTORISES.includes(d.applicationStatus) && !d.autorisation));
         let faits = 0;
 
         for (const d of aFaire) {
@@ -187,6 +201,12 @@ async function collecterLicences(majBouton) {
                 await licAttendre(LIC_INTERVALLE_MS);
                 compteur.n++;
                 d.historique = licResumerHistorique(await licJson(`${BASE_URL}${API_FORM_A_PREFIX}${d.id}/versions`, undefined, 'historique licence'));
+            }
+            if (licPasseeEnCea(d) && !d.commission && compteur.n < LIC_MAX_APPELS) {
+                await licAttendre(LIC_INTERVALLE_MS);
+                compteur.n++;
+                try { d.commission = licResumerCommission(await licJson(`${BASE_URL}${API_COMMISSION}?applicationId=${d.id}`, undefined, 'commission licence')); }
+                catch { d.commission = []; }
             }
             if (LIC_STATUTS_AUTORISES.includes(d.applicationStatus) && !d.autorisation && compteur.n < LIC_MAX_APPELS) {
                 await licAttendre(LIC_INTERVALLE_MS);
@@ -306,6 +326,11 @@ async function chercherLicence(numero) {
     d.detail = licResumerDetail(await licJson(`${BASE_URL}${API_FORM_A_PREFIX}${d.id}`, undefined, 'détail licence'));
     await licAttendre(2500);
     d.historique = licResumerHistorique(await licJson(`${BASE_URL}${API_FORM_A_PREFIX}${d.id}/versions`, undefined, 'historique licence'));
+    if (licPasseeEnCea(d)) {
+        await licAttendre(2500);
+        try { d.commission = licResumerCommission(await licJson(`${BASE_URL}${API_COMMISSION}?applicationId=${d.id}`, undefined, 'commission licence')); }
+        catch { d.commission = []; }
+    }
     if (LIC_STATUTS_AUTORISES.includes(d.applicationStatus)) {
         await licAttendre(2500);
         try { d.autorisation = licResumerAutorisation(await licJson(`${BASE_URL}${API_AUTH_PREFIX}${d.id}/summary`, undefined, 'autorisation licence')); }

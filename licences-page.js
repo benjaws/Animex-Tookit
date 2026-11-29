@@ -39,8 +39,8 @@ const COLONNES = [
   { k: 'cea', t: 'CEA O/N/S (oui, non, simplifié)', court: 'CEA O/N/S', g: 'Commission (CEA)' },
   { k: 'ceaNote', t: '', court: '(colonne sans titre)', g: 'Commission (CEA)' },
   { k: 'ceaLe', t: 'CEA le', g: 'Commission (CEA)', date: 1, src: 'animex' },
-  { k: 'comm1', t: '1er comm.', g: 'Commission (CEA)' },
-  { k: 'comm2', t: '2ème comm.', g: 'Commission (CEA)' },
+  { k: 'comm1', t: '1er comm.', g: 'Commission (CEA)', src: 'animex' },
+  { k: 'comm2', t: '2ème comm.', g: 'Commission (CEA)', src: 'animex' },
   { k: 'qCea', t: 'Q CEA O/N', g: 'Commission (CEA)', src: 'animex' },
   { k: 'ceaQ1', t: 'CEA Q1', g: 'Commission (CEA)', date: 1, src: 'animex' },
   { k: 'ceaR1', t: 'CEA R1', g: 'Commission (CEA)', date: 1, src: 'animex' },
@@ -275,6 +275,10 @@ function versColonnes(d) {
     if (especes.length) v.espece = especes.join(', ');
   }
   if (Array.isArray(d.historique) && d.historique.length) Object.assign(v, colonnesHistorique(d.historique));
+  if (Array.isArray(d.commission) && d.commission.length) {
+    v.comm1 = d.commission[0];
+    v.comm2 = d.commission.slice(1).join(', ');
+  }
   if (d.autorisation && !d.autorisation.erreur) {
     const ch = d.autorisation.charges || [];
     v.chargesDavi = ch.length ? 'O' : 'N';
@@ -312,7 +316,11 @@ function colonnesHistorique(h) {
     const out = [];
     h.forEach(e => {
       if (e.d <= debut || e.d >= fin) return;
-      if (e.s === 'RETURNED_FOR_ANSWER') out.push({ q: e });
+      if (e.s === 'RETURNED_FOR_ANSWER') {
+        // Plusieurs renvois dans le même round (questions à des moments différents) : on garde le dernier
+        const cour = out[out.length - 1];
+        if (cour && !cour.r) cour.q = e; else out.push({ q: e });
+      }
       else if (e.s === 'RESUBMITTED_WITH_ANSWER' && out.length && !out[out.length - 1].r) out[out.length - 1].r = e;
     });
     return out;
