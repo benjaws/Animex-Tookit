@@ -40,6 +40,15 @@ Listes de tâches épurées : Masque automatiquement les colonnes souvent inutil
 
 Pagination étendue : Ajoute une option pour afficher 100 résultats par page dans les listes.
 
+
+5. 📥 Base des licences (remplace le fichier Excel de suivi)
+Sur Animex, page « Applications for animal experiments » : bouton 📥 Collecter les licences (en bas à gauche), puis 📂 Base.
+
+- La collecte lit la liste des demandes du canton, puis le détail (animaux, animaleries, charges) seulement des demandes modifiées depuis la dernière fois. Lente exprès : 1 appel / 5 s, 100 appels max par clic.
+- La base (licences.html) reprend les 56 colonnes de l'Excel. Les colonnes Animex sont réécrites à chaque collecte, les autres sont saisies à la main dans le panneau latéral.
+- 📋 Importer Excel : copier-coller du tableau existant (avec la ligne d'en-têtes).
+- Sauvegarde : ⬇ CSV pour Excel, 💾 JSON complet ; copie automatique dans Téléchargements/animex-licences/base-licences-derniere.json. Les données vivent dans l'extension : la supprimer de Chrome efface la base, d'où la sauvegarde.
+
 ⚙️ Configuration (Page d'Options)
 L'extension est entièrement personnalisable. Faites un Clic-droit sur l'icône de l'extension > Options pour :
 

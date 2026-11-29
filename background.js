@@ -159,3 +159,10 @@ chrome.runtime.onMessage.addListener((message, _expediteur, repondre) => {
         return true;
     }
 });
+
+// Base des licences : page de l'extension (licences.html)
+chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type === 'ouvrir-base-licences') {
+        chrome.tabs.create({ url: chrome.runtime.getURL('licences.html') });
+    }
+});

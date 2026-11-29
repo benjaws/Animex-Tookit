@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Base des licences – Animex Toolkit</title>
+<link rel="stylesheet" href="licences.css">
+</head>
+<body>
+<header>
+  <h1>🐭 Base des licences</h1>
+  <div class="outils">
+    <input id="recherche" type="search" placeholder="Rechercher (n°, titre, institut, personne…)">
+    <select id="filtre">
+      <option value="toutes">Toutes</option>
+      <option value="encours">En cours (sans décision)</option>
+      <option value="autorisees">Autorisées</option>
+      <option value="echeance">Fin de validité &lt; 3 mois</option>
+      <option value="action">Avec une action</option>
+    </select>
+    <label class="bascule"><input type="checkbox" id="toutesColonnes"> Toutes les colonnes</label>
+    <button id="btnAjouter">＋ Ligne</button>
+    <button id="btnFusion" title="Reprendre les dernières données collectées sur Animex">🔄 Animex</button>
+    <button id="btnImporter" title="Coller depuis Excel">📋 Importer Excel</button>
+    <button id="btnExportCsv">⬇ Excel (CSV)</button>
+    <button id="btnSauver" title="Sauvegarde complète en JSON">💾 Sauvegarde</button>
+    <label class="bouton">📂 Restaurer<input type="file" id="fichierRestaurer" accept=".json" hidden></label>
+  </div>
+  <div id="bandeau"></div>
+</header>
+
+<main>
+  <div class="tableau-cadre"><table id="tableau"><thead></thead><tbody></tbody></table></div>
+  <p id="vide" hidden>Base vide. Cliquez sur <b>📋 Importer Excel</b> pour reprendre votre fichier, ou sur <b>🔄 Animex</b> après une collecte.</p>
+</main>
+
+<aside id="panneau" hidden>
+  <div class="panneau-tete">
+    <h2 id="panneauTitre"></h2>
+    <button id="btnFermer" title="Fermer (Échap)">✕</button>
+  </div>
+  <p class="legende"><span class="pastille">Animex</span> = rempli par la collecte, réécrit à chaque mise à jour. <span class="pastille vide">Animex si vide</span> = rempli seulement si la case est vide.</p>
+  <form id="formulaire" autocomplete="off"></form>
+  <div class="panneau-pied">
+    <button id="btnSupprimer" class="danger">Supprimer cette ligne</button>
+  </div>
+</aside>
+
+<dialog id="dlgImport">
+  <h2>📋 Importer depuis Excel</h2>
+  <ol>
+    <li>Dans Excel, sélectionnez tout le tableau <b>avec la ligne d'en-têtes</b> (Ctrl+A), puis Ctrl+C.</li>
+    <li>Collez ici (Ctrl+V).</li>
+  </ol>
+  <textarea id="zoneImport" placeholder="Collez ici…"></textarea>
+  <p id="apercuImport"></p>
+  <div class="dlg-pied">
+    <button id="btnAnnulerImport">Annuler</button>
+    <button id="btnValiderImport" class="primaire" disabled>Importer</button>
+  </div>
+</dialog>
+
+<script src="licences-page.js"></script>
+</body>
+</html>

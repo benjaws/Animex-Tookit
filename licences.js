@@ -1,0 +1,246 @@
+// ============================================================
+// 📥 COLLECTE DES LICENCES → BASE LOCALE (licences.html)
+// ============================================================
+// Chargé après content.js : réutilise fetchAnimex (disjoncteur réseau),
+// BASE_URL et API_FORM_A_PREFIX / API_AUTH_PREFIX.
+//
+// Principe anti-bannissement :
+//  - 1 appel « liste » (100 demandes par page) donne déjà la plupart des colonnes ;
+//  - le détail (animaux, animaleries) et le résumé d'autorisation (charges) ne sont
+//    redemandés QUE si la demande a changé depuis la dernière collecte (appVersion) ;
+//  - un appel toutes les 5 s au plus (12/min, sous le plafond de 20/min) ;
+//  - au plus LIC_MAX_APPELS appels par clic : le reste se fait au clic suivant.
+// Les données vont dans chrome.storage.local (clé « licencesAnimex ») ;
+// la page licences.html les fusionne dans la base à son ouverture.
+
+const LIC_CLE_STOCKAGE = 'licencesAnimex';
+const LIC_INTERVALLE_MS = 5000;
+const LIC_MAX_APPELS = 100;
+const LIC_TAILLE_PAGE = 100;
+
+let _licCollecteEnCours = false;
+
+const licAttendre = (ms) => new Promise(r => setTimeout(r, ms));
+
+function licLireStockage() {
+    return new Promise(res => chrome.storage.local.get({ [LIC_CLE_STOCKAGE]: { maj: null, demandes: {} } }, it => res(it[LIC_CLE_STOCKAGE])));
+}
+function licEcrireStockage(valeur) {
+    return new Promise(res => chrome.storage.local.set({ [LIC_CLE_STOCKAGE]: valeur }, res));
+}
+
+async function licJson(url, options, motif) {
+    const rep = await fetchAnimex(url, options, motif);
+    const ct = rep.headers.get('content-type') || '';
+    if (!rep.ok || !ct.includes('application/json')) throw new Error(`${motif} : HTTP ${rep.status}`);
+    return rep.json();
+}
+
+/** Liste des demandes du canton (brouillon, en cours, valides). */
+async function licChargerListe(compteur) {
+    const tout = [];
+    for (let page = 0; page < 20; page++) {
+        const url = `${BASE_URL}${API_FORM_A_PREFIX}dto?page=${page}&size=${LIC_TAILLE_PAGE}&direction=DESC&property=nationalNumber`
+            + '&activestatus=DRAFT&activestatus=PENDING&activestatus=VALID&checkCanton=true';
+        if (compteur.n > 0) await licAttendre(LIC_INTERVALLE_MS);
+        compteur.n++;
+        const json = await licJson(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json, text/plain, */*', 'Accept-Language': 'EN' },
+            body: '{}'
+        }, 'liste licences');
+        const contenu = Array.isArray(json.content) ? json.content : [];
+        tout.push(...contenu);
+        if (json.last !== false || contenu.length === 0) break;
+    }
+    return tout;
+}
+
+function licTexteHtml(html) {
+    if (!html) return '';
+    const d = document.createElement('div');
+    d.innerHTML = String(html);
+    return (d.innerText || d.textContent || '').replace(/\s+\n/g, '\n').trim();
+}
+
+/** Ne garde de la liste que ce qui sert à la base. */
+function licResumerListe(x) {
+    return {
+        id: x.id,
+        appVersion: x.appVersion,
+        nationalNumber: x.nationalNumber,
+        cantonalNumber: x.cantonalNumber,
+        applicationType: x.applicationType,
+        applicationStatus: x.applicationStatus,
+        previousStatus: x.previousStatus,
+        cantonalAuthority: x.cantonalAuthority,
+        intercantonal: x.intercantonal,
+        secondaryCantons: x.secondaryCantons || [],
+        title: x.title,
+        instituteName: x.instituteName,
+        studyDirector: x.studyDirector,
+        rmName: x.rmName,
+        severityDegree: x.severityDegree,
+        especes: (x.animalSpecies || []).map(s => s.nameFR || s.nameEN).filter(Boolean),
+        submissionDate: x.submissionDate,
+        lastStatusChange: x.lastStatusChange,
+        authorizedAt: x.authorizedAt,
+        validFrom: x.validFrom,
+        validityTo: x.validityTo
+    };
+}
+
+/** Animaux et animaleries, depuis le Form A complet. */
+function licResumerDetail(app) {
+    const lots = (app.animalExperimentsSet || []).map(e => ({
+        espece: e.category?.nameFR || e.category?.nameEN || '',
+        sexe: e.sex || '',
+        gm: !!e.gma,
+        lignee: !!e.constrainedLine,
+        demande: e.requestAnimals ?? null,
+        total: e.totalAnimals ?? e.requestAnimals ?? 0
+    }));
+    const animaleries = [];
+    (app.animalExperimentsSet || []).forEach(e => (e.placeKeptList || []).forEach(p => {
+        const nom = p.facilityPlaceName
+            || [p.facilityPlaceAddress, p.facilityPlaceTown].filter(Boolean).join(', ')
+            || (p.placeId && p.placeId !== 'Other' ? p.placeId : 'Autre (hors animalerie autorisée)');
+        if (nom && !animaleries.includes(nom)) animaleries.push(nom);
+    }));
+    return {
+        lots,
+        animaleries,
+        primaryCanton: app.primaryCanton?.code || '',
+        dateOfExpiry: app.dateOfExpiry || ''
+    };
+}
+
+/** Charges de l'autorisation (restrictions générales + spécifiques). */
+function licResumerAutorisation(a) {
+    // Charges = « Requirements » + « Special provisions » (comme le bouton CHARGES).
+    // generalRestriction est laissé de côté : souvent un texte type, présent partout.
+    const morceaux = [];
+    const req = licTexteHtml(a.requirements);
+    if (req) morceaux.push(req);
+    const prov = licTexteHtml(a.specialProvisions);
+    if (prov) morceaux.push('Dispositions particulières : ' + prov);
+    (a.restrictions || []).forEach(r => {
+        const t = licTexteHtml(r.text || r.description || r.restrictionText || r.nameFR || r.nameEN || r.name || '');
+        if (t) morceaux.push(t);
+    });
+    return {
+        decisionDate: a.decisionDate || '',
+        validFrom: a.applicationValidFrom || '',
+        validTo: a.applicationValidTo || '',
+        commissionDecision: a.commissionDecision || '',
+        charges: morceaux
+    };
+}
+
+const LIC_STATUTS_AUTORISES = ['APPROVED', 'PARTIALLY_APPROVED', 'APPROVED_WITH_CONDITIONS'];
+
+async function collecterLicences(majBouton) {
+    if (_licCollecteEnCours) return;
+    _licCollecteEnCours = true;
+    const compteur = { n: 0 };
+    try {
+        const stock = await licLireStockage();
+        const anciennes = stock.demandes || {};
+
+        majBouton('Liste…');
+        const liste = await licChargerListe(compteur);
+        const demandes = {};
+        liste.forEach(x => {
+            const ancien = anciennes[x.id];
+            demandes[x.id] = Object.assign({}, ancien || {}, licResumerListe(x));
+            // Détail à refaire si la demande a bougé
+            if (ancien && ancien.appVersion !== x.appVersion) {
+                delete demandes[x.id].detail;
+                delete demandes[x.id].autorisation;
+            }
+        });
+        // Les demandes qui ne sont plus dans la liste (expirées…) restent en mémoire
+        Object.keys(anciennes).forEach(id => { if (!demandes[id]) demandes[id] = anciennes[id]; });
+
+        const aFaire = liste.map(x => demandes[x.id]).filter(d =>
+            !d.detail || (LIC_STATUTS_AUTORISES.includes(d.applicationStatus) && !d.autorisation));
+        let faits = 0;
+
+        for (const d of aFaire) {
+            if (compteur.n >= LIC_MAX_APPELS) break;
+            majBouton(`${faits}/${aFaire.length}…`);
+            if (!d.detail) {
+                await licAttendre(LIC_INTERVALLE_MS);
+                compteur.n++;
+                d.detail = licResumerDetail(await licJson(`${BASE_URL}${API_FORM_A_PREFIX}${d.id}`, undefined, 'détail licence'));
+            }
+            if (LIC_STATUTS_AUTORISES.includes(d.applicationStatus) && !d.autorisation && compteur.n < LIC_MAX_APPELS) {
+                await licAttendre(LIC_INTERVALLE_MS);
+                compteur.n++;
+                try {
+                    d.autorisation = licResumerAutorisation(await licJson(`${BASE_URL}${API_AUTH_PREFIX}${d.id}/summary`, undefined, 'autorisation licence'));
+                } catch (e) {
+                    d.autorisation = { erreur: String(e.message || e) };
+                }
+            }
+            faits++;
+            // Sauvegarde au fil de l'eau : un arrêt en cours de route ne perd rien
+            await licEcrireStockage({ maj: new Date().toISOString(), demandes });
+        }
+
+        await licEcrireStockage({ maj: new Date().toISOString(), demandes });
+        const reste = aFaire.length - faits;
+        return { total: liste.length, details: faits, reste, appels: compteur.n };
+    } finally {
+        _licCollecteEnCours = false;
+    }
+}
+
+function afficherBoutonLicences() {
+    const surListe = /#\/application\/experiments\/search(\?|$)/.test(window.location.hash);
+    const existant = document.getElementById('animex-licences-boite');
+    if (!surListe) { if (existant && !_licCollecteEnCours) existant.remove(); return; }
+    if (existant) return;
+
+    const boite = document.createElement('div');
+    boite.id = 'animex-licences-boite';
+    boite.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:99999;display:flex;gap:6px;align-items:center;font:13px "Segoe UI",sans-serif;';
+    const style = 'border:none;border-radius:4px;padding:8px 12px;cursor:pointer;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25);';
+
+    const btn = document.createElement('button');
+    btn.textContent = '📥 Collecter les licences';
+    btn.title = 'Met à jour la base locale des licences (licences.html). Lent volontairement : 1 appel / 5 s.';
+    btn.style.cssText = style + 'background:#2c3e50;';
+
+    const ouvrir = document.createElement('button');
+    ouvrir.textContent = '📂 Base';
+    ouvrir.title = 'Ouvrir la base des licences';
+    ouvrir.style.cssText = style + 'background:#0078D4;';
+    ouvrir.onclick = () => chrome.runtime.sendMessage({ type: 'ouvrir-base-licences' });
+
+    const etat = document.createElement('span');
+    etat.style.cssText = 'background:#fff;border-radius:4px;padding:6px 8px;box-shadow:0 2px 6px rgba(0,0,0,.2);display:none;';
+
+    btn.onclick = async () => {
+        btn.disabled = true;
+        etat.style.display = 'inline';
+        const maj = (t) => { etat.textContent = '⏳ ' + t; };
+        try {
+            const r = await collecterLicences(maj);
+            if (r) {
+                etat.textContent = r.reste > 0
+                    ? `⚠️ ${r.total} licences, ${r.reste} détails restants : recliquez dans 2 min`
+                    : `✅ ${r.total} licences à jour (${r.details} détails relus)`;
+            }
+        } catch (e) {
+            etat.textContent = '❌ ' + (e.message || e) + ' (progression gardée)';
+        } finally {
+            btn.disabled = false;
+        }
+    };
+
+    boite.append(btn, ouvrir, etat);
+    document.body.appendChild(boite);
+}
+
+setInterval(() => { if (typeof extensionActivee !== 'undefined' && extensionActivee) afficherBoutonLicences(); }, 1000);
