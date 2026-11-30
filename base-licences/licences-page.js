@@ -127,6 +127,7 @@ const quiSuisJe = () => localStorage.getItem('animexLicencesUtilisateur') || '';
 function poser(ligne, k, val) {
   if ((ligne[k] ?? '') === (val ?? '')) return false;
   ligne[k] = val;
+  _texteRecherche.delete(ligne);
   ligne._m = ligne._m || {};
   ligne._m[k] = maintenant();
   ligne._par = quiSuisJe();
@@ -427,18 +428,34 @@ let ligneOuverte = null;
 function nouvelleCle() { return 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function echappe(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
+const _cacheDates = new Map();
 function versDate(s) {
-  const m = String(s || '').match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/);
+  s = String(s || '');
+  if (_cacheDates.has(s)) return _cacheDates.get(s);
+  const d = lireDate(s);
+  _cacheDates.set(s, d);
+  return d;
+}
+function lireDate(s) {
+  const m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/);
   if (!m) return null;
   const an = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
   return new Date(an, Number(m[2]) - 1, Number(m[1]));
+}
+const COLLATEUR = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
+/** Texte normalisé de toutes les colonnes d'une ligne (recherche globale), calculé une seule fois. */
+const _texteRecherche = new WeakMap();
+function texteLigne(l) {
+  let t = _texteRecherche.get(l);
+  if (t === undefined) { t = normal(COLONNES.map(c => l[c.k] ?? '').join('\u0001')); _texteRecherche.set(l, t); }
+  return t;
 }
 function comparer(a, b, k) {
   const col = PAR_CLE[k], va = a[k] ?? '', vb = b[k] ?? '';
   if (col?.date) return (versDate(va)?.getTime() ?? -Infinity) - (versDate(vb)?.getTime() ?? -Infinity);
   const na = Number(va), nb = Number(vb);
   if (va !== '' && vb !== '' && !isNaN(na) && !isNaN(nb)) return na - nb;
-  return String(va).localeCompare(String(vb), 'fr', { numeric: true, sensitivity: 'base' });
+  return COLLATEUR.compare(String(va), String(vb));
 }
 
 function colonnesVisibles() {
@@ -476,7 +493,7 @@ function lignesFiltrees() {
   const actifs = Object.entries(filtresCol).filter(([, v]) => v !== '');
   return base.lignes.filter(l => {
     if (l._supprime) return false;
-    if (q && !COLONNES.some(c => normal(l[c.k]).includes(q))) return false;
+    if (q && !texteLigne(l).includes(q)) return false;
     for (const [k, v] of actifs) if (!testerFiltre(PAR_CLE[k], l[k], v)) return false;
     if (f === 'encours') return !String(l.decision || '').trim();
     if (f === 'autorisees') return /autoris|accord|oui|^o$/i.test(l.decision || '');
@@ -537,19 +554,59 @@ function classeStatut(s) {
   return '';
 }
 
+// Rendu « fenêtré » : seules les lignes visibles (+ une marge) sont dans le DOM,
+// des lignes vides en haut et en bas gardent la hauteur totale pour la barre de défilement.
+let _affichage = { lignes: [], cols: [], debut: -1, fin: -1 };
+let _hLigne = 38;                 // mesurée au premier rendu
+const MARGE_LIGNES = 25, PAS_FENETRE = 10;
+
+function htmlLigne(l, cols, auj, dans3mois) {
+  return '<tr data-cle="' + l._cle + '"' + (l._cle === ligneOuverte ? ' class="active"' : '') + '>' + cols.map(c => {
+    const v = l[c.k] ?? '';
+    let html = echappe(v);
+    if (c.k === 'statutAnimex' && v) html = `<span class="etat ${classeStatut(v)}">${html}</span>`;
+    if (c.k === 'finValidite') { const d = versDate(v); if (d && d >= auj && d <= dans3mois) html = `<span class="echeance">${html}</span>`; }
+    return `<td class="${c.k === 'titre' ? 'col-titre' : ''}" title="${html === '' ? '' : echappe(v)}">${html}</td>`;
+  }).join('') + '</tr>';
+}
+function rendreFenetre(force) {
+  const { lignes, cols } = _affichage;
+  const cadre = $('.tableau-cadre');
+  const haut = Math.max(0, cadre.scrollTop - $('#tableau thead').offsetHeight);
+  let debut = Math.floor(haut / _hLigne) - MARGE_LIGNES;
+  let fin = Math.ceil((haut + cadre.clientHeight) / _hLigne) + MARGE_LIGNES;
+  debut = Math.max(0, Math.floor(debut / PAS_FENETRE) * PAS_FENETRE);
+  fin = Math.min(lignes.length, Math.ceil(fin / PAS_FENETRE) * PAS_FENETRE);
+  // Liste raccourcie (filtre) alors qu'on avait défilé loin : on cale la fenêtre sur la fin
+  const nbFenetre = Math.ceil(cadre.clientHeight / _hLigne) + 2 * MARGE_LIGNES;
+  debut = Math.min(debut, Math.max(0, Math.floor((lignes.length - nbFenetre) / PAS_FENETRE) * PAS_FENETRE));
+  fin = Math.max(fin, Math.min(lignes.length, debut + nbFenetre));
+  if (!force && debut === _affichage.debut && fin === _affichage.fin) return;
+  _affichage.debut = debut; _affichage.fin = fin;
+  const auj = new Date(), dans3mois = new Date(); dans3mois.setMonth(dans3mois.getMonth() + 3);
+  const espace = h => h > 0 ? `<tr class="espaceur" aria-hidden="true"><td colspan="${cols.length}" style="height:${h}px"></td></tr>` : '';
+  const tbody = $('#tableau tbody');
+  tbody.innerHTML = espace(debut * _hLigne)
+    + lignes.slice(debut, fin).map(l => htmlLigne(l, cols, auj, dans3mois)).join('')
+    + espace((lignes.length - fin) * _hLigne);
+  // Hauteur réelle d'une ligne (police, zoom) : on corrige une fois si besoin
+  const tr = tbody.querySelector('tr[data-cle]');
+  const h = tr && tr.getBoundingClientRect().height;
+  if (h && Math.abs(h - _hLigne) > 0.5) { _hLigne = h; rendreFenetre(true); }
+}
+let _rafDefilement = 0;
+$('.tableau-cadre').addEventListener('scroll', () => {
+  if (_rafDefilement) return;
+  _rafDefilement = requestAnimationFrame(() => { _rafDefilement = 0; rendreFenetre(false); });
+}, { passive: true });
+window.addEventListener('resize', () => rendreFenetre(false));
+
 function afficher() {
   const cols = colonnesVisibles();
   afficherEntetes(cols);
   const lignes = lignesFiltrees();
-  const dans3mois = new Date(); dans3mois.setMonth(dans3mois.getMonth() + 3);
-  const auj = new Date();
-  $('#tableau tbody').innerHTML = lignes.map(l => '<tr data-cle="' + l._cle + '"' + (l._cle === ligneOuverte ? ' class="active"' : '') + '>' + cols.map(c => {
-    let v = l[c.k] ?? '';
-    let html = echappe(v);
-    if (c.k === 'statutAnimex' && v) html = `<span class="etat ${classeStatut(v)}">${html}</span>`;
-    if (c.k === 'finValidite') { const d = versDate(v); if (d && d >= auj && d <= dans3mois) html = `<span class="echeance">${html}</span>`; }
-    return `<td class="${c.k === 'titre' ? 'col-titre' : ''}" title="${echappe(v)}">${html}</td>`;
-  }).join('') + '</tr>').join('');
+  _affichage = { lignes, cols, debut: -1, fin: -1 };
+  rendreFenetre(true);
   $('#vide').hidden = !fichier || base.lignes.some(l => !l._supprime);
   majCompteur(lignes.length);
   afficherStats();
@@ -823,7 +880,7 @@ $('#tableau thead').addEventListener('input', e => {
   const k = e.target.dataset?.filtre; if (!k) return;
   filtresCol[k] = e.target.value;
   e.target.classList.toggle('actif', !!e.target.value);
-  afficher();
+  afficherBientot();
 });
 $('#btnEffacerFiltres').addEventListener('click', () => {
   for (const k in filtresCol) delete filtresCol[k];
@@ -835,16 +892,20 @@ $('#tableau thead').addEventListener('click', e => {
   if (e.target.closest('tr.filtres')) return;
   const k = e.target.closest('th')?.dataset.k; if (!k) return;
   tri = tri.k === k ? { k, sens: -tri.sens } : { k, sens: 1 };
-  afficher();
+  afficherDepuisLeHaut();
 });
 $('#tableau tbody').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) ouvrir(tr.dataset.cle); });
-$('#recherche').addEventListener('input', afficher);
-$('#filtre').addEventListener('change', afficher);
+let _minuteurSaisie = null;
+function afficherBientot() { clearTimeout(_minuteurSaisie); _minuteurSaisie = setTimeout(afficherDepuisLeHaut, 120); }
+/** Nouveau filtre ou tri : résultats affichés depuis le haut. */
+function afficherDepuisLeHaut() { $('.tableau-cadre').scrollTop = 0; afficher(); }
+$('#recherche').addEventListener('input', afficherBientot);
+$('#filtre').addEventListener('change', afficherDepuisLeHaut);
 $('#stats').addEventListener('click', e => {
   const b = e.target.closest('[data-filtre-rapide]'); if (!b) return;
   const k = b.dataset.filtreRapide;
   $('#filtre').value = ($('#filtre').value === k && k !== 'toutes') ? 'toutes' : k;
-  afficher();
+  afficherDepuisLeHaut();
 });
 $('#toutesColonnes').addEventListener('change', afficher);
 $('#btnFermer').addEventListener('click', fermer);

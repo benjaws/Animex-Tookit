@@ -136,8 +136,11 @@ tr.filtres .actif { border-color: var(--accent); background: var(--accent-clair)
 th:first-child, td:first-child { position: sticky; left: 0; z-index: 1; font-weight: 600; box-shadow: 1px 0 0 var(--ligne); }
 thead th:first-child { z-index: 3; }
 tbody td:first-child { background: inherit; }
-tbody tr { background: var(--carte); cursor: pointer; transition: background .1s; }
-tbody tr:hover { background: var(--carte-2); }
+tbody tr { background: var(--carte); cursor: pointer; }
+tbody td { height: 38px; padding-top: 0; padding-bottom: 0; }
+tbody tr.espaceur { cursor: default; background: none; }
+tbody tr.espaceur td { padding: 0; border: none; position: static; box-shadow: none; }
+tbody tr:not(.espaceur):hover { background: var(--carte-2); }
 tbody tr.active { background: var(--accent-clair); }
 tbody tr.active td:first-child { box-shadow: inset 3px 0 0 var(--accent), 1px 0 0 var(--ligne); }
 tbody tr:last-child td { border-bottom: none; }
