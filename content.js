@@ -174,6 +174,8 @@ function lancerBouclePrincipale() {
         }
 
         if (urlActuelle.includes('/task/list')) {
+            // Avant le masquage des colonnes : il compte les cellules par position.
+            enrichirTableauTaches();
             nettoyerTableauTaches();
             ajouterOption100();
             afficherCompteursStatuts();
@@ -1015,6 +1017,100 @@ function marquerSexeNonMixte() {
                 container.appendChild(badge);
             }
         }
+    });
+}
+
+// ── Liste des tâches : degré de sévérité et 1re réception DAVI ─────────────
+// Lus dans la dernière collecte des licences (stockage de l'extension) :
+// aucune requête au portail, quel que soit le nombre de lignes affichées.
+let _collecteTaches = null;
+function chargerCollectePourTaches() {
+    if (_collecteTaches) return;
+    _collecteTaches = { pret: false };
+    chrome.storage.local.get({ licencesAnimex: null }, it => {
+        const index = new Map();
+        Object.values((it.licencesAnimex && it.licencesAnimex.demandes) || {}).forEach(d => {
+            [d.cantonalNumber, d.nationalNumber].forEach(n => {
+                const k = licNormaliserNumero(n);
+                if (k) index.set(k, d);
+            });
+        });
+        _collecteTaches = { pret: true, index };
+    });
+}
+chrome.storage.onChanged.addListener((ch, zone) => {
+    if (zone !== 'local' || !ch.licencesAnimex) return;
+    _collecteTaches = null;
+    document.querySelectorAll('tr[data-animex-tache]').forEach(tr => tr.removeAttribute('data-animex-tache'));
+});
+
+/** Licence de la collecte citée dans « test/140/VD3333/VD/Nom/New Application ». */
+function demandePourTitreTache(titre) {
+    const parties = titre.split('/').map(p => p.trim()).filter(Boolean);
+    // N° cantonal d'abord (VD3333), puis n° national
+    const ordre = parties.filter(p => /^[A-Z]{2}\d/i.test(p)).concat(parties.filter(p => /^\d+$/.test(p)));
+    for (const p of ordre) {
+        const d = _collecteTaches.index.get(licNormaliserNumero(p));
+        if (d) return d;
+    }
+    return null;
+}
+
+/** Qui a reçu la demande en premier (statut « Received »), hors système. */
+function premiereReception(d) {
+    const h = Array.isArray(d && d.historique) ? [...d.historique].sort((a, b) => (a.d < b.d ? -1 : 1)) : [];
+    const rec = h.find(e => e.s === 'RECEIVED' && e.p && !/^system$/i.test(e.p));
+    return rec ? rec.p : '';
+}
+
+function enrichirTableauTaches() {
+    chargerCollectePourTaches();
+    if (!_collecteTaches.pret) return;
+    document.querySelectorAll('table').forEach(table => {
+        const ths = [...table.querySelectorAll('thead th')];
+        const iTitre = ths.findIndex(th => /object\s*title/i.test(th.textContent) && !th.dataset.animexCol);
+        if (iTitre < 0) return;
+        if (!table.querySelector('th[data-animex-col]')) {
+            const modele = ths[iTitre];
+            ['Reçue par', 'DG'].forEach(nom => {
+                const th = document.createElement('th');
+                th.className = modele.className;
+                th.dataset.animexCol = nom;
+                th.textContent = nom;
+                th.title = 'Animex Toolkit : d\'après la dernière collecte des licences';
+                modele.after(th);
+            });
+        }
+        table.querySelectorAll('tbody tr').forEach(tr => {
+            const cellule = tr.children[iTitre];
+            if (!cellule || cellule.tagName !== 'TD') return;
+            const titre = cellule.textContent.trim();
+            if (tr.dataset.animexTache === titre) return;
+            tr.querySelectorAll('td[data-animex-col]').forEach(td => td.remove());
+            const d = demandePourTitreTache(titre);
+            const absente = 'Pas dans la dernière collecte : relancez « Collecter les licences »';
+
+            const tdDg = document.createElement('td');
+            tdDg.dataset.animexCol = 'DG';
+            const dg = d && d.severityDegree != null ? String(d.severityDegree) : '';
+            if (dg) {
+                const pastille = document.createElement('span');
+                pastille.textContent = dg;
+                const couleur = dg === '3' ? '#c62828' : dg === '2' ? '#ef6c00' : '#607d8b';
+                pastille.style.cssText = `display:inline-block;min-width:22px;text-align:center;padding:2px 6px;border-radius:10px;font-weight:bold;color:#fff;background:${couleur};`;
+                tdDg.appendChild(pastille);
+            } else { tdDg.textContent = '–'; tdDg.title = d ? 'Degré non renseigné' : absente; }
+
+            const tdRecu = document.createElement('td');
+            tdRecu.dataset.animexCol = 'Reçue par';
+            const qui = premiereReception(d);
+            tdRecu.textContent = qui || '–';
+            if (!qui) tdRecu.title = !d ? absente : (d.historique ? 'Pas encore reçue' : 'Historique pas encore collecté');
+
+            cellule.after(tdRecu);
+            cellule.after(tdDg);
+            tr.dataset.animexTache = titre;
+        });
     });
 }
 
