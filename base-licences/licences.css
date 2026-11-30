@@ -221,3 +221,62 @@ dialog ol { padding-left: 20px; color: var(--doux); }
 .tableau-cadre::-webkit-scrollbar, #formulaire::-webkit-scrollbar { width: 10px; height: 10px; }
 .tableau-cadre::-webkit-scrollbar-thumb, #formulaire::-webkit-scrollbar-thumb { background: var(--ligne-forte); border-radius: 10px; border: 2px solid var(--carte); }
 .tableau-cadre::-webkit-scrollbar-track, #formulaire::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- Onglets ---------- */
+.onglets { display: inline-flex; gap: 2px; margin-top: 14px; padding: 3px; border-radius: 10px; background: var(--ligne); }
+.onglets button { height: 30px; padding: 0 14px; border: none; box-shadow: none; background: transparent; color: var(--doux); }
+.onglets button:hover { background: transparent; color: var(--texte); }
+.onglets button[aria-selected="true"] { background: var(--carte); color: var(--texte); box-shadow: var(--ombre-1); }
+body.mode-tdb #stats, body.mode-tdb .barre, body.mode-tdb .tableau-cadre, body.mode-tdb #vide { display: none !important; }
+
+/* ---------- Tableau de bord ---------- */
+:root { --serie-1: #257de0; --serie-2: #f47230; --serie-3: #00b894; }
+@media (prefers-color-scheme: dark) { :root { --serie-1: #338ced; --serie-2: #e76624; --serie-3: #00a888; } }
+.serie-1 { background: var(--serie-1); } .serie-2 { background: var(--serie-2); } .serie-3 { background: var(--serie-3); }
+
+.tableau-de-bord { flex: 1; overflow: auto; padding-top: 14px; display: flex; flex-direction: column; gap: 16px; }
+.tdb-filtres { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; color: var(--doux); }
+.tdb-filtres label { display: inline-flex; align-items: center; gap: 8px; }
+.tdb-note { font-size: 12px; }
+.tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.tuile { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: var(--carte); box-shadow: var(--ombre-1); }
+.tuile .valeur { font-size: 28px; font-weight: 650; letter-spacing: -.02em; line-height: 1.1; }
+.tuile .nom { font-weight: 600; font-size: 13px; }
+.tuile .nom small { font-weight: 400; color: var(--doux); }
+.tuile .detail { font-size: 12px; color: var(--doux); }
+.tuile.orange .valeur { color: var(--orange); } .tuile.rouge .valeur { color: var(--rouge); } .tuile.vert .valeur { color: var(--vert); }
+
+.tdb-grille { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+@media (max-width: 1000px) { .tdb-grille { grid-template-columns: 1fr; } }
+.carte-graphe { padding: 16px 18px; border: 1px solid var(--ligne); border-radius: 12px; background: var(--carte); box-shadow: var(--ombre-2); }
+.carte-graphe h3 { margin: 0 0 10px; font-size: 14px; font-weight: 650; }
+.carte-graphe h3 small { font-weight: 400; color: var(--doux); margin-left: 6px; }
+.tdb-vide { color: var(--doux); }
+.legende-graphe { display: flex; gap: 14px; margin-bottom: 10px; font-size: 12px; color: var(--doux); }
+.legende-graphe i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+.empile { display: flex; flex-direction: column; gap: 10px; }
+.empile-ligne { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; }
+.empile-ligne.total { padding-top: 10px; border-top: 1px dashed var(--ligne-forte); }
+.empile-nom { font-weight: 600; } .empile-nom small { font-weight: 400; color: var(--tres-doux); margin-left: 4px; }
+.empile-piste { display: flex; align-items: center; gap: 8px; }
+.empile-barre { display: flex; gap: 2px; height: 22px; min-width: 4px; border-radius: 0 4px 4px 0; overflow: hidden; }
+.empile-barre .seg { min-width: 2px; cursor: default; }
+.empile-barre .seg:hover, .barre-col:hover .barre-v { filter: brightness(1.12); }
+.empile-val { font-size: 12px; color: var(--doux); white-space: nowrap; }
+
+.barres { display: flex; align-items: stretch; gap: 6px; height: 210px; padding-top: 20px; }
+.barre-col { flex: 1; display: flex; flex-direction: column; min-width: 0; cursor: default; }
+.barre-zone { position: relative; flex: 1; }
+.barre-v { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 44px); border-radius: 4px 4px 0 0; background: var(--serie-1); }
+.barre-val { position: absolute; bottom: 100%; left: 0; right: 0; margin-bottom: 3px; text-align: center; font-size: 12px; color: var(--doux); }
+.barre-nom { font-size: 11.5px; color: var(--doux); margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--ligne-forte); width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.tdb-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tdb-table th, .tdb-table td { position: static; padding: 8px 10px; max-width: none; box-shadow: none; background: none; font-weight: normal; text-align: right; border-bottom: 1px solid var(--ligne); }
+.tdb-table th { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--doux); }
+.tdb-table th:first-child, .tdb-table td:first-child { text-align: left; font-weight: 600; }
+.tdb-table small { color: var(--tres-doux); }
+.tdb-table tr.total td { font-weight: 650; border-top: 1px solid var(--ligne-forte); }
+
+.bulle { position: fixed; z-index: 20; max-width: 320px; padding: 6px 10px; border-radius: 8px; font-size: 12px; pointer-events: none; background: var(--texte); color: var(--carte); box-shadow: var(--ombre-2); }

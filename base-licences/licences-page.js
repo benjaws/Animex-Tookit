@@ -128,6 +128,7 @@ function poser(ligne, k, val) {
   if ((ligne[k] ?? '') === (val ?? '')) return false;
   ligne[k] = val;
   _texteRecherche.delete(ligne); _cacheAttente.delete(ligne);
+  if (typeof _cacheAnalyse !== 'undefined') _cacheAnalyse.delete(ligne);
   ligne._m = ligne._m || {};
   ligne._m[k] = maintenant();
   ligne._par = quiSuisJe();
@@ -663,6 +664,7 @@ function afficher() {
   $('#vide').hidden = !fichier || base.lignes.some(l => !l._supprime);
   majCompteur(lignes.length);
   afficherStats();
+  if (document.body.classList.contains('mode-tdb') && typeof majTableauDeBord === 'function') majTableauDeBord();
 }
 
 /** Compteurs en tête de page ; un clic applique le filtre rapide correspondant. */

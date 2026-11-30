@@ -29,6 +29,11 @@
     </div>
   </div>
 
+  <nav class="onglets" role="tablist">
+    <button data-onglet="liste" role="tab" aria-selected="true">Licences</button>
+    <button data-onglet="tdb" role="tab" aria-selected="false">Tableau de bord</button>
+  </nav>
+
   <div id="stats" class="stats"></div>
 
   <div class="barre">
@@ -64,6 +69,7 @@
     <p class="aide">La base est un fichier <code>.json</code> unique dans un dossier partagé. Chaque poste choisit ce même fichier une fois ; les modifications de chacun y sont fusionnées champ par champ.</p>
   </section>
 
+  <div id="tableauDeBord" class="tableau-de-bord" hidden></div>
   <div class="tableau-cadre"><table id="tableau"><thead></thead><tbody></tbody></table></div>
   <div id="vide" class="etat-vide" hidden>
     <div class="logo grand" aria-hidden="true">📭</div>
@@ -113,5 +119,6 @@
 
 <script src="base-fichier.js"></script>
 <script src="licences-page.js"></script>
+<script src="tableau-de-bord.js"></script>
 </body>
 </html>
