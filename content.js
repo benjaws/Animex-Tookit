@@ -178,6 +178,7 @@ function lancerBouclePrincipale() {
             // Avant le masquage des colonnes : il compte les cellules par position.
             enrichirTableauTaches();
             nettoyerTableauTaches();
+            ajouterBoutonsArchiver();
             ajouterOption100();
             afficherCompteursStatuts();
         }
@@ -1195,6 +1196,52 @@ function enrichirTableauTaches() {
             cellule.after(tdDg);
             tr.dataset.animexTache = marque;
         });
+    });
+}
+
+// ── Notifications : un bouton « Archiver » par ligne ──────────────────────
+// Reprend le mécanisme d'Animex lui-même : coche la seule ligne voulue, puis
+// clique sur le bouton « Archive » de la barre. Aucun appel réseau propre.
+const LIBELLE_ARCHIVE = /^(archive|archiver|archivieren|archivia)$/i;
+
+function boutonArchiveAnimex() {
+    return [...document.querySelectorAll('button')].find(b =>
+        !b.dataset.animexArchiver && b.offsetParent && LIBELLE_ARCHIVE.test(b.textContent.trim()));
+}
+
+function ajouterBoutonsArchiver() {
+    const archive = boutonArchiveAnimex();
+    if (!archive) return;
+    // Le tableau qui suit la barre contenant le bouton « Archive »
+    const table = [...document.querySelectorAll('table')].find(t =>
+        t.offsetParent && (archive.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING));
+    if (!table) return;
+    table.querySelectorAll('tbody tr').forEach(tr => {
+        if (tr.querySelector('[data-animex-archiver]')) return;
+        const caseACocher = tr.querySelector('input[type="checkbox"]');
+        if (!caseACocher) return;
+        const bouton = document.createElement('button');
+        bouton.type = 'button';
+        bouton.dataset.animexArchiver = '1';
+        bouton.textContent = '🗄 Archiver';
+        bouton.title = 'Archiver cette notification (Animex Toolkit)';
+        bouton.style.cssText = 'margin-left:6px;padding:2px 8px;font-size:12px;border:1px solid #2f4f6f;border-radius:4px;background:#fff;color:#2f4f6f;cursor:pointer;white-space:nowrap;';
+        bouton.addEventListener('click', e => {
+            e.preventDefault();
+            e.stopPropagation();   // ne pas ouvrir la notification
+            const boutonAnimex = boutonArchiveAnimex();
+            if (!boutonAnimex) return;
+            // Seule cette ligne doit être cochée
+            table.querySelectorAll('tbody input[type="checkbox"]').forEach(cb => { if (cb.checked && cb !== caseACocher) cb.click(); });
+            if (!caseACocher.checked) caseACocher.click();
+            bouton.disabled = true;
+            bouton.textContent = '…';
+            setTimeout(() => {
+                if (caseACocher.checked) boutonAnimex.click();
+                else { bouton.disabled = false; bouton.textContent = '🗄 Archiver'; console.warn('Animex Toolkit: la case de la ligne ne s\'est pas cochée'); }
+            }, 200);
+        });
+        caseACocher.closest('td')?.appendChild(bouton);
     });
 }
 
