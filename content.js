@@ -817,6 +817,8 @@ function afficherRappelSuivi(ligne, copieOk, etatCommissaires) {
         ? 'Les infos sont dans le presse-papier — colle-les dans Excel (Ctrl+V).'
         : 'Copie automatique refusée par le navigateur : utilise le bouton ci-dessous.';
     etat.style.cssText = 'margin-bottom:8px;';
+    etat.appendChild(document.createElement('br'));
+    etat.appendChild(document.createTextNode('🗂️ Base des licences : date et commissaires seront repris automatiquement à son ouverture.'));
 
     let avertissement = null;
     if (etatCommissaires && etatCommissaires.nonResolus && etatCommissaires.nonResolus.length > 0) {
@@ -913,7 +915,39 @@ async function ouvrirOutlook(corpsDuMessage) {
         console.warn('Animex Toolkit: rappel ntfy non programmé', err);
     }
 
+    enregistrerEnvoiPourBase(etatCommissaires);
     afficherRappelSuivi(ligneSuivi, copieOk, etatCommissaires);
+}
+
+/**
+ * Dépose l'envoi à la commission (date, commissaires, référence) dans le
+ * stockage de l'extension : la base des licences le reprend dès qu'elle est
+ * ouverte (pont-base.js). Rien n'est demandé au portail : tout est déjà connu.
+ */
+function enregistrerEnvoiPourBase(etat) {
+    try {
+        const applicationId = extraireIdDeLUrl();
+        if (!applicationId) return;
+        const nomComplet = prenom => prenom
+            ? ((currentCommissionMembers.find(m => m.prenom === prenom) || {}).nomComplet || prenom)
+            : '';
+        const cantonal = (String(currentDossierRef || '').split(' - ')[1] || '').trim();
+        const envoi = {
+            applicationId,
+            ref: currentDossierRef || '',
+            numCantonal: cantonal,
+            envoyeLe: new Date().toISOString(),
+            commissaire1: nomComplet(etat && etat.commissaire1),
+            commissaire2: nomComplet(etat && etat.commissaire2),
+            membres: currentCommissionMembers.map(m => m.nomComplet).filter(Boolean),
+        };
+        chrome.storage.local.get({ licencesEnvoisCommission: {} }, it => {
+            it.licencesEnvoisCommission[applicationId] = envoi;
+            chrome.storage.local.set({ licencesEnvoisCommission: it.licencesEnvoisCommission });
+        });
+    } catch (err) {
+        console.warn('Animex Toolkit: envoi non transmis à la base des licences', err);
+    }
 }
 
 function marquerMiceGM_V13() {

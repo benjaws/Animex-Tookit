@@ -7,6 +7,7 @@
 
     const CLE_COLLECTE = 'licencesAnimex';
     const CLE_FUSION_LOCALE = 'licencesDerniereFusion';
+    const CLE_ENVOIS = 'licencesEnvoisCommission';
     const repondre = (id, reponse) => window.postMessage({ source: 'animex-pont', id, reponse }, '*');
 
     window.addEventListener('message', (e) => {
@@ -16,7 +17,7 @@
         if (m.type === 'ping') return repondre(m.id, { ok: true, version: chrome.runtime.getManifest().version });
 
         if (m.type === 'lire-collecte') {
-            chrome.storage.local.get({ [CLE_COLLECTE]: null, [CLE_FUSION_LOCALE]: null }, it => repondre(m.id, it));
+            chrome.storage.local.get({ [CLE_COLLECTE]: null, [CLE_FUSION_LOCALE]: null, [CLE_ENVOIS]: {} }, it => repondre(m.id, it));
             return;
         }
         if (m.type === 'lire-config') {
@@ -25,6 +26,14 @@
         }
         if (m.type === 'fusion-faite') {
             chrome.storage.local.set({ [CLE_FUSION_LOCALE]: String(m.maj || new Date().toISOString()) }, () => repondre(m.id, { ok: true }));
+            return;
+        }
+        if (m.type === 'envois-appliques') {
+            chrome.storage.local.get({ [CLE_ENVOIS]: {} }, it => {
+                const envois = it[CLE_ENVOIS];
+                (m.ids || []).forEach(id => { if (envois[id] && envois[id].envoyeLe === (m.dates || {})[id]) delete envois[id]; });
+                chrome.storage.local.set({ [CLE_ENVOIS]: envois }, () => repondre(m.id, { ok: true }));
+            });
             return;
         }
         if (m.type === 'chercher-licence') {
@@ -36,7 +45,7 @@
 
     chrome.storage.onChanged.addListener((ch, zone) => {
         if (zone === 'sync' && (ch.president || ch.presidentSuppleant)) window.postMessage({ source: 'animex-pont', type: 'config-maj' }, '*');
-        if (zone === 'local' && ch[CLE_COLLECTE]) window.postMessage({ source: 'animex-pont', type: 'collecte-maj' }, '*');
+        if (zone === 'local' && (ch[CLE_COLLECTE] || (ch[CLE_ENVOIS] && Object.keys(ch[CLE_ENVOIS].newValue || {}).length))) window.postMessage({ source: 'animex-pont', type: 'collecte-maj' }, '*');
     });
 
     window.postMessage({ source: 'animex-pont', type: 'pret' }, '*');

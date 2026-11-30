@@ -113,6 +113,7 @@ async function lireConfigExtension() {
 const MSG_SANS_PONT = "Extension Animex Toolkit non détectée : installez-la et, dans chrome://extensions → Détails, activez « Autoriser l'accès aux URL de fichier », puis rechargez cette page.";
 const CLE_COLLECTE = 'licencesAnimex';
 const CLE_FUSION_LOCALE = 'licencesDerniereFusion';
+const CLE_ENVOIS = 'licencesEnvoisCommission';
 
 let base = BaseFichier.baseVide();
 let fichier = null;            // FileSystemFileHandle
@@ -361,9 +362,7 @@ function versColonnes(d) {
   if (Array.isArray(d.commission) && d.commission.length) {
     // Président (réglé dans l'extension) : lui s'il est membre, sinon son remplaçant ;
     // il n'est pas compté parmi les commissaires désignés.
-    const memeNom = (a, b) => a && b && normal(a) === normal(b);
-    const { president, presidentSuppleant } = configExtension;
-    const pres = d.commission.find(n => memeNom(n, president)) || d.commission.find(n => memeNom(n, presidentSuppleant)) || '';
+    const pres = trouverPresident(d.commission);
     if (pres) v.president = pres;
     const comms = d.commission.filter(n => n !== pres);
     v.comm1 = comms[0] || '';
@@ -437,9 +436,51 @@ function trouverLigne(v) {
   return chercherMeme(base.lignes, v, true);
 }
 
+/** Président parmi des noms : lui s'il en fait partie, sinon son remplaçant. */
+function trouverPresident(noms) {
+  const memeNom = (a, b) => a && b && normal(a) === normal(b);
+  const { president, presidentSuppleant } = configExtension;
+  return noms.find(n => memeNom(n, president)) || noms.find(n => memeNom(n, presidentSuppleant)) || '';
+}
+/** Mêmes commissaires qu'Animex, dans un autre ordre (choisi dans l'avis) : on garde l'ordre de la base. */
+function garderOrdreCommissaires(ligne, v) {
+  if (!('comm1' in v)) return;
+  const ens = (a, b) => [a, b].flatMap(x => String(x || '').split(',')).map(normal).filter(Boolean).sort().join('|');
+  if (ens(ligne.comm1, ligne.comm2) === ens(v.comm1, v.comm2)) { delete v.comm1; delete v.comm2; }
+}
+
+/** Mails « SEND EMAIL » envoyés à la commission depuis Animex : date CEA + commissaires. */
+async function appliquerEnvoisCommission(envois) {
+  const liste = Object.values(envois || {});
+  if (!liste.length || !fichier) return;
+  const faits = [], noms = [];
+  for (const e of liste) {
+    const can = String(e.numCantonal || '').trim().toUpperCase();
+    let l = base.lignes.find(x => !x._supprime && x._animexId === e.applicationId)
+         || (can && base.lignes.find(x => !x._supprime && String(x.numCantonal || '').trim().toUpperCase() === can));
+    if (!l && can) { l = nouvelleLigne(); poser(l, 'numCantonal', e.numCantonal); poser(l, '_animexId', e.applicationId); }
+    if (l) {
+      if (!l._animexId) poser(l, '_animexId', e.applicationId);
+      poser(l, 'ceaLe', dateCH(e.envoyeLe));
+      if (e.commissaire1) poser(l, 'comm1', e.commissaire1);
+      if (e.commissaire2) poser(l, 'comm2', e.commissaire2);
+      const pres = trouverPresident(e.membres || []);
+      if (pres) poser(l, 'president', pres);
+      noms.push(l.numCantonal || e.ref);
+    }
+    faits.push(e);   // introuvable et sans n° cantonal : on n'insiste pas
+  }
+  Pont.demander('envois-appliques', { ids: faits.map(e => e.applicationId), dates: Object.fromEntries(faits.map(e => [e.applicationId, e.envoyeLe])) }).catch(() => {});
+  if (noms.length) {
+    await synchroniser();
+    bandeau(`📧 Envoi à la commission repris dans la base : <b>${noms.map(echappe).join(', ')}</b> (date CEA et commissaires).`);
+  }
+}
+
 async function fusionnerAnimex({ silencieux } = {}) {
   if (!fichier) return;
   const it = await lireCollecte();
+  if (it && it[CLE_ENVOIS]) await appliquerEnvoisCommission(it[CLE_ENVOIS]);
   const collecte = it && it[CLE_COLLECTE];
   if (!collecte || !collecte.demandes) {
     if (!silencieux) bandeau(Pont.dispo ? 'Aucune collecte Animex sur ce poste. Sur Animex, page « Applications for animal experiments », cliquez sur 📥 Collecter les licences.' : MSG_SANS_PONT, true);
@@ -451,6 +492,7 @@ async function fusionnerAnimex({ silencieux } = {}) {
     const v = versColonnes(d);
     let ligne = trouverLigne(v);
     if (!ligne) { ligne = nouvelleLigne(); ajouts++; }
+    garderOrdreCommissaires(ligne, v);
     let change = false;
     for (const [k, val] of Object.entries(v)) {
       const col = PAR_CLE[k];
@@ -782,6 +824,7 @@ async function remplirDepuisAnimex(cle, numero) {
       cible = autre;
       if (!COLONNES.some(c => c.k !== 'numCantonal' && c.k !== 'noNational' && String(ligne[c.k] ?? '').trim())) poser(ligne, '_supprime', maintenant());
     }
+    garderOrdreCommissaires(cible, v);
     let n = 0;
     for (const [k, val] of Object.entries(v)) {
       const col = PAR_CLE[k];
