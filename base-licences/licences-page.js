@@ -127,7 +127,7 @@ const quiSuisJe = () => localStorage.getItem('animexLicencesUtilisateur') || '';
 function poser(ligne, k, val) {
   if ((ligne[k] ?? '') === (val ?? '')) return false;
   ligne[k] = val;
-  _texteRecherche.delete(ligne);
+  _texteRecherche.delete(ligne); _cacheAttente.delete(ligne);
   ligne._m = ligne._m || {};
   ligne._m[k] = maintenant();
   ligne._par = quiSuisJe();
@@ -270,6 +270,53 @@ function dateCH(iso) {
   if (isNaN(d)) return s;
   return d.toLocaleDateString('fr-CH', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
+// --- Délais de la commission (CEA) ---
+// 30 jours pour la 1re prise de position (préavis ou questions), 15 jours après chaque réponse.
+// Questions en attente du chercheur : le délai de la commission ne court pas.
+const DELAI_CEA_PREMIER = 30, DELAI_CEA_SUIVANT = 15;
+const plusJours = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); x.setHours(23, 59, 59, 999); return x; };
+
+/** { depuis, delai, echeance } si la commission doit se prononcer, sinon null. */
+function attenteCea(l) {
+  const h = Array.isArray(l._historique) && l._historique.length ? [...l._historique].sort((a, b) => (a.d < b.d ? -1 : 1)) : null;
+  if (h) {
+    const iCea = h.findIndex(e => e.s === 'AWAITING_CM_STATEMENT');
+    if (iCea < 0) return null;
+    const dernier = h[h.length - 1];
+    const phase = h.slice(iCea);
+    let delai;
+    if (dernier.s === 'RESUBMITTED_WITH_ANSWER' && phase.includes(dernier)) delai = DELAI_CEA_SUIVANT;
+    else if (dernier.s === 'AWAITING_CM_STATEMENT') delai = phase.some(e => e.s === 'RESUBMITTED_WITH_ANSWER') ? DELAI_CEA_SUIVANT : DELAI_CEA_PREMIER;
+    else return null;
+    const depuis = new Date(dernier.d);
+    return { depuis, delai, echeance: plusJours(depuis, delai) };
+  }
+  // Sans historique (ligne saisie à la main / Excel) : d'après les colonnes
+  if (!versDate(l.ceaLe) || versDate(l.preavisLe) || String(l.decision || '').trim()) return null;
+  for (const [q, r] of [['ceaQ2', 'ceaR2'], ['ceaQ1', 'ceaR1']]) {
+    if (versDate(l[r])) return { depuis: versDate(l[r]), delai: DELAI_CEA_SUIVANT, echeance: plusJours(versDate(l[r]), DELAI_CEA_SUIVANT) };
+    if (versDate(l[q])) return null;   // questions posées, réponse attendue du chercheur
+  }
+  return { depuis: versDate(l.ceaLe), delai: DELAI_CEA_PREMIER, echeance: plusJours(versDate(l.ceaLe), DELAI_CEA_PREMIER) };
+}
+const _cacheAttente = new WeakMap();
+function attenteCeaMemo(l) {
+  if (!_cacheAttente.has(l)) _cacheAttente.set(l, attenteCea(l));
+  return _cacheAttente.get(l);
+}
+/** Jours de retard de la commission (> 0), sinon 0. */
+function retardCea(l, auj = new Date()) {
+  const a = attenteCeaMemo(l);
+  return a && auj > a.echeance ? Math.ceil((auj - a.echeance) / 86400000) : 0;
+}
+/** En cours = jamais approuvée. */
+function estApprouvee(l) {
+  if (/autoris|accord|^o(ui)?$/i.test(String(l.decision || '').trim())) return true;
+  if (/autoris|échue|terminée|remplacée/i.test(l.statutAnimex || '')) return true;
+  return Array.isArray(l._historique) && l._historique.some(e => e.s === 'APPROVED' || e.s === 'APPROVED_ON_HOLD');
+}
+const enCours = l => !estApprouvee(l);
+
 const estLarve = espece => /larv|embry|œuf|oeuf/i.test(espece || '');
 
 function versColonnes(d) {
@@ -495,7 +542,8 @@ function lignesFiltrees() {
     if (l._supprime) return false;
     if (q && !texteLigne(l).includes(q)) return false;
     for (const [k, v] of actifs) if (!testerFiltre(PAR_CLE[k], l[k], v)) return false;
-    if (f === 'encours') return !String(l.decision || '').trim();
+    if (f === 'encours') return enCours(l);
+    if (f === 'retard') return retardCea(l, aujourdhui) > 0;
     if (f === 'autorisees') return /autoris|accord|oui|^o$/i.test(l.decision || '');
     if (f === 'echeance') { const d = versDate(l.finValidite); return d && d >= aujourdhui && d <= dans3mois; }
     if (f === 'action') return !!String(l.action || '').trim();
@@ -565,6 +613,10 @@ function htmlLigne(l, cols, auj, dans3mois) {
     const v = l[c.k] ?? '';
     let html = echappe(v);
     if (c.k === 'statutAnimex' && v) html = `<span class="etat ${classeStatut(v)}">${html}</span>`;
+    if (c.k === 'statutAnimex') {
+      const a = attenteCeaMemo(l), j = retardCea(l, auj);
+      if (j) html += ` <span class="retard" title="Commission : ${a.delai} jours depuis le ${a.depuis.toLocaleDateString('fr-CH')}, échéance ${a.echeance.toLocaleDateString('fr-CH')}">⏰ CEA +${j} j</span>`;
+    }
     if (c.k === 'finValidite') { const d = versDate(v); if (d && d >= auj && d <= dans3mois) html = `<span class="echeance">${html}</span>`; }
     return `<td class="${c.k === 'titre' ? 'col-titre' : ''}" title="${html === '' ? '' : echappe(v)}">${html}</td>`;
   }).join('') + '</tr>';
@@ -618,12 +670,13 @@ function afficherStats() {
   const auj = new Date(), dans3mois = new Date(); dans3mois.setMonth(dans3mois.getMonth() + 3);
   const n = {
     toutes: vivantes.length,
-    encours: vivantes.filter(l => !String(l.decision || '').trim()).length,
+    encours: vivantes.filter(enCours).length,
+    retard: vivantes.filter(l => retardCea(l, auj) > 0).length,
     echeance: vivantes.filter(l => { const d = versDate(l.finValidite); return d && d >= auj && d <= dans3mois; }).length,
     action: vivantes.filter(l => String(l.action || '').trim()).length,
   };
   const cartes = [
-    ['toutes', 'Licences', ''], ['encours', 'En cours', 'orange'],
+    ['toutes', 'Licences', ''], ['encours', 'En cours', 'orange'], ['retard', 'Retard commission', 'rouge'],
     ['echeance', 'Échéance < 3 mois', 'rouge'], ['action', 'Avec une action', 'vert'],
   ];
   const f = $('#filtre').value;
@@ -663,11 +716,19 @@ function ouvrir(cle) {
       : `<input name="${c.k}" id="f_${c.k}" value="${v}"${c.date ? ' placeholder="jj.mm.aaaa"' : ''}>`;
     return `<div class="champ ${c.src ? 'animex' : ''}"><label for="f_${c.k}">${echappe(libelle(c))}${pastille}</label>${champ}</div>`;
   }).join('') + '</fieldset>').join('');
+  $('#formulaire').insertAdjacentHTML('afterbegin', blocDelaiCea(l));
   $('#formulaire').insertAdjacentHTML('beforeend', blocHistorique(l));
   $('#panneau').hidden = false;
   $('#voile').hidden = false;
   desarmerSuppression();
   afficher();
+}
+function blocDelaiCea(l) {
+  const a = attenteCeaMemo(l);
+  if (!a) return '';
+  const j = retardCea(l);
+  const txt = `Commission : ${a.delai} jours depuis le ${a.depuis.toLocaleDateString('fr-CH')} → échéance le <b>${a.echeance.toLocaleDateString('fr-CH')}</b>`;
+  return `<p class="delai-cea ${j ? 'en-retard' : ''}">${j ? `⏰ <b>En retard de ${j} jour(s)</b> · ` : '⏳ '}${txt}</p>`;
 }
 function blocHistorique(l) {
   const h = l._historique;
