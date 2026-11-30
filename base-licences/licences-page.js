@@ -309,13 +309,14 @@ function retardCea(l, auj = new Date()) {
   const a = attenteCeaMemo(l);
   return a && auj > a.echeance ? Math.ceil((auj - a.echeance) / 86400000) : 0;
 }
-/** En cours = jamais approuvée. */
-function estApprouvee(l) {
-  if (/autoris|accord|^o(ui)?$/i.test(String(l.decision || '').trim())) return true;
-  if (/autoris|échue|terminée|remplacée/i.test(l.statutAnimex || '')) return true;
-  return Array.isArray(l._historique) && l._historique.some(e => e.s === 'APPROVED' || e.s === 'APPROVED_ON_HOLD');
+/** Terminée = approuvée (même échue/remplacée depuis), refusée ou retirée. En cours = le reste. */
+const STATUTS_FINAUX = ['APPROVED', 'APPROVED_ON_HOLD', 'REJECTED', 'WITHDRAWN'];
+function estTerminee(l) {
+  if (/autoris|accord|refus|retir|^o(ui)?$/i.test(String(l.decision || '').trim())) return true;
+  if (/autoris|refus|retir|échue|terminée|remplacée/i.test(l.statutAnimex || '')) return true;
+  return Array.isArray(l._historique) && l._historique.some(e => STATUTS_FINAUX.includes(e.s));
 }
-const enCours = l => !estApprouvee(l);
+const enCours = l => !estTerminee(l);
 
 const estLarve = espece => /larv|embry|œuf|oeuf/i.test(espece || '');
 
