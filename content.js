@@ -169,6 +169,7 @@ function lancerBouclePrincipale() {
 
         if (urlActuelle !== urlPrecedente) {
             urlPrecedente = urlActuelle;
+            if (urlActuelle.includes('/task/list')) _taches.appelsVisite = 0;
             if (urlActuelle.includes('/formAC/search/')) setTimeout(lancerLePimpRapport, 1000); 
             if (urlActuelle.includes('/application/experiments/search/')) setTimeout(lancerLePimpFormA, 1000);
         }
@@ -1021,51 +1022,129 @@ function marquerSexeNonMixte() {
 }
 
 // ── Liste des tâches : degré de sévérité et 1re réception DAVI ─────────────
-// Lus dans la dernière collecte des licences (stockage de l'extension) :
-// aucune requête au portail, quel que soit le nombre de lignes affichées.
-let _collecteTaches = null;
-function chargerCollectePourTaches() {
-    if (_collecteTaches) return;
-    _collecteTaches = { pret: false };
-    chrome.storage.local.get({ licencesAnimex: null }, it => {
-        const index = new Map();
-        Object.values((it.licencesAnimex && it.licencesAnimex.demandes) || {}).forEach(d => {
-            [d.cantonalNumber, d.nationalNumber].forEach(n => {
-                const k = licNormaliserNumero(n);
-                if (k) index.set(k, d);
-            });
-        });
-        _collecteTaches = { pret: true, index };
+// Lus sur Animex, sans ouvrir les demandes :
+//  - degré : 1 appel « liste des demandes en cours » (100 par page), refait au plus toutes les 5 min ;
+//  - « Reçue par » : historique de la demande (1 appel par demande), gardé pour toujours une fois
+//    trouvé (le 1er réceptionnaire ne change plus). 4 s entre deux appels, 20 au plus par visite.
+const TACHES_PAGES_MAX = 3;
+const TACHES_RAFRAICHIR_MS = 5 * 60 * 1000;
+const TACHES_ESPACEMENT_MS = 4000;
+const TACHES_HISTORIQUES_MAX = 20;
+const STATUTS_PAS_ENCORE_RECUS = /^(DRAFT|SUBMITTED)/;
+
+const _taches = {
+    index: new Map(),          // n° cantonal / national -> demande (liste Animex)
+    chargeLe: 0, chargement: false, echecs: 0,
+    reception: null,           // id -> { p, cle } (stockage local, chargé une fois)
+    file: [], fileActive: false, appelsVisite: 0,
+    version: 0,                // change quand des données arrivent : les lignes sont redessinées
+};
+const _tachesAttendre = ms => new Promise(r => setTimeout(r, ms));
+
+function tachesChargerReception() {
+    if (_taches.reception) return;
+    _taches.reception = {};
+    chrome.storage.local.get({ tachesReception: {} }, it => {
+        _taches.reception = Object.assign(it.tachesReception || {}, _taches.reception);
+        _taches.version++;
     });
 }
-chrome.storage.onChanged.addListener((ch, zone) => {
-    if (zone !== 'local' || !ch.licencesAnimex) return;
-    _collecteTaches = null;
-    document.querySelectorAll('tr[data-animex-tache]').forEach(tr => tr.removeAttribute('data-animex-tache'));
-});
 
-/** Licence de la collecte citée dans « test/140/VD3333/VD/Nom/New Application ». */
+async function tachesChargerListe() {
+    if (_taches.chargement || _taches.echecs >= 3) return;
+    if (Date.now() - _taches.chargeLe < (_taches.echecs ? 5 * TACHES_RAFRAICHIR_MS : TACHES_RAFRAICHIR_MS)) return;
+    _taches.chargement = true;
+    _taches.chargeLe = Date.now();
+    try {
+        const index = new Map();
+        for (let page = 0; page < TACHES_PAGES_MAX; page++) {
+            if (page) await _tachesAttendre(TACHES_ESPACEMENT_MS);
+            const url = `${BASE_URL}${API_FORM_A_PREFIX}dto?page=${page}&size=100&direction=DESC&property=nationalNumber&activestatus=PENDING&activestatus=DRAFT&checkCanton=true`;
+            const rep = await fetchAnimex(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json, text/plain, */*', 'Accept-Language': 'EN' },
+                body: '{}'
+            }, 'liste des tâches : degrés');
+            if (!rep.ok || !(rep.headers.get('content-type') || '').includes('application/json')) throw new Error('HTTP ' + rep.status);
+            const json = await rep.json();
+            const contenu = Array.isArray(json.content) ? json.content : [];
+            contenu.forEach(x => [x.cantonalNumber, x.nationalNumber].forEach(n => {
+                const k = licNormaliserNumero(n);
+                if (k) index.set(k, { id: x.id, dg: x.severityDegree, statut: x.applicationStatus, cle: x.lastStatusChange || x.appVersion || '' });
+            }));
+            if (json.last !== false || contenu.length === 0) break;
+        }
+        _taches.index = index;
+        _taches.echecs = 0;
+        _taches.version++;
+    } catch (err) {
+        _taches.echecs++;
+        console.warn(`Animex Toolkit: degrés des tâches indisponibles (${_taches.echecs}/3)`, err);
+    } finally {
+        _taches.chargement = false;
+    }
+}
+
+/** Demande citée dans « test/140/VD3333/VD/Nom/New Application ». */
 function demandePourTitreTache(titre) {
-    const parties = titre.split('/').map(p => p.trim()).filter(Boolean);
-    // N° cantonal d'abord (VD3333), puis n° national
+    const parties = titre.replace(/^Form A\s+/i, '').split('/').map(p => p.trim()).filter(Boolean);
     const ordre = parties.filter(p => /^[A-Z]{2}\d/i.test(p)).concat(parties.filter(p => /^\d+$/.test(p)));
     for (const p of ordre) {
-        const d = _collecteTaches.index.get(licNormaliserNumero(p));
+        const d = _taches.index.get(licNormaliserNumero(p));
         if (d) return d;
     }
     return null;
 }
 
-/** Qui a reçu la demande en premier (statut « Received »), hors système. */
-function premiereReception(d) {
-    const h = Array.isArray(d && d.historique) ? [...d.historique].sort((a, b) => (a.d < b.d ? -1 : 1)) : [];
+/** 1re réception (statut « Received ») par une personne, hors « System ». */
+function premiereReceptionVersions(versions) {
+    const h = (Array.isArray(versions) ? versions : []).map(v => ({ s: v.status || v.s, d: v.createdOn || v.d, p: v.fullName || v.p || '' }))
+        .sort((a, b) => (a.d < b.d ? -1 : 1));
     const rec = h.find(e => e.s === 'RECEIVED' && e.p && !/^system$/i.test(e.p));
     return rec ? rec.p : '';
 }
 
+/** Réception connue ? Sinon met la demande en file (un appel d'historique). */
+function receptionTache(d) {
+    const connu = _taches.reception[d.id];
+    if (connu && (connu.p || connu.cle === d.cle)) return connu;
+    if (STATUTS_PAS_ENCORE_RECUS.test(d.statut || '')) return { p: '', pasEncore: true };
+    if (!_taches.file.includes(d.id)) _taches.file.push(d.id);
+    tachesTraiterFile();
+    return null;
+}
+
+async function tachesTraiterFile() {
+    if (_taches.fileActive) return;
+    _taches.fileActive = true;
+    try {
+        while (_taches.file.length && _taches.appelsVisite < TACHES_HISTORIQUES_MAX && window.location.hash.includes('/task/list')) {
+            const id = _taches.file.shift();
+            const d = [..._taches.index.values()].find(x => x.id === id);
+            if (!d) continue;
+            await _tachesAttendre(TACHES_ESPACEMENT_MS);
+            _taches.appelsVisite++;
+            try {
+                const rep = await fetchAnimex(`${BASE_URL}${API_FORM_A_PREFIX}${id}/versions`, undefined, 'liste des tâches : réception');
+                if (!rep.ok) throw new Error('HTTP ' + rep.status);
+                _taches.reception[id] = { p: premiereReceptionVersions(await rep.json()), cle: d.cle };
+                chrome.storage.local.set({ tachesReception: _taches.reception });
+                _taches.version++;
+            } catch (err) {
+                console.warn('Animex Toolkit: historique de la tâche illisible, on s\'arrête pour cette visite', err);
+                break;
+            }
+        }
+    } finally {
+        _taches.file = [];
+        _taches.fileActive = false;
+    }
+}
+
 function enrichirTableauTaches() {
-    chargerCollectePourTaches();
-    if (!_collecteTaches.pret) return;
+    if (!window.location.hash.includes('/task/list')) return;
+    tachesChargerReception();
+    tachesChargerListe();
     document.querySelectorAll('table').forEach(table => {
         const ths = [...table.querySelectorAll('thead th')];
         const iTitre = ths.findIndex(th => /object\s*title/i.test(th.textContent) && !th.dataset.animexCol);
@@ -1077,7 +1156,7 @@ function enrichirTableauTaches() {
                 th.className = modele.className;
                 th.dataset.animexCol = nom;
                 th.textContent = nom;
-                th.title = 'Animex Toolkit : d\'après la dernière collecte des licences';
+                th.title = 'Animex Toolkit : lu sur Animex';
                 modele.after(th);
             });
         }
@@ -1085,31 +1164,36 @@ function enrichirTableauTaches() {
             const cellule = tr.children[iTitre];
             if (!cellule || cellule.tagName !== 'TD') return;
             const titre = cellule.textContent.trim();
-            if (tr.dataset.animexTache === titre) return;
+            const marque = titre + '|' + _taches.version;
+            if (tr.dataset.animexTache === marque) return;
             tr.querySelectorAll('td[data-animex-col]').forEach(td => td.remove());
             const d = demandePourTitreTache(titre);
-            const absente = 'Pas dans la dernière collecte : relancez « Collecter les licences »';
 
             const tdDg = document.createElement('td');
             tdDg.dataset.animexCol = 'DG';
-            const dg = d && d.severityDegree != null ? String(d.severityDegree) : '';
+            const dg = d && d.dg != null ? String(d.dg) : '';
             if (dg) {
                 const pastille = document.createElement('span');
                 pastille.textContent = dg;
                 const couleur = dg === '3' ? '#c62828' : dg === '2' ? '#ef6c00' : '#607d8b';
                 pastille.style.cssText = `display:inline-block;min-width:22px;text-align:center;padding:2px 6px;border-radius:10px;font-weight:bold;color:#fff;background:${couleur};`;
                 tdDg.appendChild(pastille);
-            } else { tdDg.textContent = '–'; tdDg.title = d ? 'Degré non renseigné' : absente; }
+            } else {
+                tdDg.textContent = _taches.chargement || !_taches.chargeLe ? '…' : '–';
+                tdDg.title = d ? 'Degré non renseigné' : 'Demande introuvable dans les demandes en cours';
+            }
 
             const tdRecu = document.createElement('td');
             tdRecu.dataset.animexCol = 'Reçue par';
-            const qui = premiereReception(d);
-            tdRecu.textContent = qui || '–';
-            if (!qui) tdRecu.title = !d ? absente : (d.historique ? 'Pas encore reçue' : 'Historique pas encore collecté');
+            const r = d ? receptionTache(d) : null;
+            if (r && r.p) tdRecu.textContent = r.p;
+            else if (r && r.pasEncore) { tdRecu.textContent = 'pas encore reçue'; tdRecu.style.color = '#c62828'; tdRecu.style.fontWeight = 'bold'; }
+            else if (r) { tdRecu.textContent = '–'; tdRecu.title = 'Reçue automatiquement (System)'; }
+            else { tdRecu.textContent = d ? '…' : '–'; tdRecu.title = d ? 'Lecture de l\'historique sur Animex…' : ''; }
 
             cellule.after(tdRecu);
             cellule.after(tdDg);
-            tr.dataset.animexTache = titre;
+            tr.dataset.animexTache = marque;
         });
     });
 }
