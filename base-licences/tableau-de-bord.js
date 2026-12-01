@@ -35,7 +35,9 @@ function analyserHistorique(h) {
   const iPremiere = ev.findIndex((e, i) => i > 0 && (/^RETURNED_FOR/.test(e.s) || e.s === 'AWAITING_CM_STATEMENT' || DECISIONS_HISTO[e.s]));
   if (iPremiere > 0) res.davi = ecart(ev[0], ev[iPremiere]);
 
-  let enCea = false, debutRound = null, debutCommission = null;
+  // enCea : phase commission ouverte. chezCommission : le dossier est entre ses mains
+  // (après AWAITING_CM_STATEMENT) ; une réponse du chercheur repasse d'abord par la DAVI.
+  let enCea = false, chezCommission = false, debutRound = null, debutCommission = null;
   const fermerCommission = e => {
     if (!debutCommission) return;
     const jours = ecart(debutCommission, e);
@@ -46,21 +48,26 @@ function analyserHistorique(h) {
   };
   for (const e of ev) {
     if (e.s === 'AWAITING_CM_STATEMENT') {
-      enCea = true;
+      enCea = true; chezCommission = true;
+      // Après une réponse du chercheur, le délai court depuis cette réponse (déjà notée)
       if (!debutCommission) debutCommission = e;
+    } else if (enCea && chezCommission && (e.s === 'RECEIVED' || e.s === 'CM_STATEMENT_SUBMITTED' || DECISIONS_HISTO[e.s])) {
+      // Préavis : dans Animex, la DAVI « reçoit » le dossier en retour de la commission
+      fermerCommission(e);
+      enCea = false; chezCommission = false;
     } else if (/^RETURNED_FOR/.test(e.s)) {
       // Plusieurs statuts « RETURNED_FOR_… » d'affilée (révision SDI, AWOI…) = un seul round
       if (!debutRound) {
         debutRound = e;
-        if (enCea) { res.roundsCea++; fermerCommission(e); } else res.roundsDavi++;
+        if (enCea) { res.roundsCea++; fermerCommission(e); chezCommission = false; } else res.roundsDavi++;
       }
     } else if (/^RESUBMITTED_WITH_/.test(e.s)) {
       if (debutRound) { res.reponsesChercheur.push(ecart(debutRound, e)); debutRound = null; }
       // Pendant la phase CEA, la réponse du chercheur relance le délai de la commission
-      if (enCea) debutCommission = e;
+      if (enCea) { debutCommission = e; chezCommission = false; }
     } else if (e.s === 'CM_STATEMENT_SUBMITTED') {
       fermerCommission(e);
-      enCea = false;
+      enCea = false; chezCommission = false;
     }
   }
   res.chercheur = moyenne(res.reponsesChercheur);
@@ -125,6 +132,16 @@ function analyseLigne(l) {
 const moyenne = v => v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
 const mediane = v => { if (!v.length) return null; const t = [...v].sort((a, b) => a - b), m = t.length >> 1; return t.length % 2 ? t[m] : (t[m - 1] + t[m]) / 2; };
 const jours = x => x == null ? '–' : Math.round(x) + ' j';
+const refLicence = l => l.numCantonal || (l.noNational ? 'N° ' + l.noNational : '?');
+/** Statistiques d'une série { v, l } : moyenne, médiane, min et max avec la licence concernée. */
+function stats(items) {
+  items = items.filter(x => x.v != null);
+  const v = items.map(x => x.v);
+  if (!items.length) return { moy: null, med: null, n: 0 };
+  const min = items.reduce((a, b) => (b.v < a.v ? b : a)), max = items.reduce((a, b) => (b.v > a.v ? b : a));
+  return { moy: moyenne(v), med: mediane(v), n: items.length, min: min.v, minRef: refLicence(min.l), max: max.v, maxRef: refLicence(max.l) };
+}
+const etendue = o => o && o.n ? `min ${jours(o.min)} (${o.minRef}) – max ${jours(o.max)} (${o.maxRef})` : '';
 const ordreTypes = ['N', 'R', 'SC', 'SP', 'SV', 'SR'];
 const trierTypes = (a, b) => ((ordreTypes.indexOf(a) + 1 || 99) - (ordreTypes.indexOf(b) + 1 || 99)) || a.localeCompare(b);
 
@@ -151,6 +168,7 @@ function majTableauDeBord() {
   const retards = duType.filter(x => retardCea(x.l) > 0).length;
   const parDecision = k => decidees.filter(x => x.dec.decision === k).length;
   const mesurees = decidees.filter(x => x.a && x.a.total != null);
+  const dureeTotale = stats(mesurees.map(x => ({ v: x.a.total, l: x.l })));
   const attentes = mesurees.flatMap(x => x.a.attentesCea);
   const tenues = attentes.filter(t => t.jours <= t.delai).length;
 
@@ -159,9 +177,9 @@ function majTableauDeBord() {
   if (groupes.length > 1) groupes.push({ nom: 'Toutes', lignes: mesurees, n: decidees.length, total: true });
   groupes.forEach(g => {
     // Chaque délai sur les licences où il existe (sans round de questions, pas de temps de réponse du chercheur)
-    ACTEURS.forEach(a => { const v = g.lignes.map(x => x.a[a.k]).filter(x => x != null); g[a.k] = { moy: moyenne(v), med: mediane(v), n: v.length }; });
-    const t = g.lignes.map(x => x.a.total);
-    g.totalMoy = moyenne(t); g.totalMed = mediane(t);
+    ACTEURS.forEach(a => { g[a.k] = stats(g.lignes.map(x => ({ v: x.a[a.k], l: x.l }))); });
+    g.totalStats = stats(g.lignes.map(x => ({ v: x.a.total, l: x.l })));
+    g.totalMoy = g.totalStats.moy; g.totalMed = g.totalStats.med;
     g.rounds = moyenne(g.lignes.map(x => x.a.roundsDavi + x.a.roundsCea));
   });
 
@@ -190,7 +208,7 @@ function majTableauDeBord() {
   <div class="tuiles">
     ${tuile(decidees.length, `Licences décidées <small>${libPeriode}</small>`, `${parDecision('autorisee')} autorisées · ${parDecision('refusee')} refusées · ${parDecision('retiree')} retirées`)}
     ${tuile(enCoursN, 'En cours aujourd\'hui', retards ? `dont <b>${retards}</b> en retard commission` : 'aucun retard commission', 'orange')}
-    ${tuile(jours(mediane(mesurees.map(x => x.a.total))), 'Durée médiane', 'de la soumission à la décision')}
+    ${tuile(jours(dureeTotale.med), 'Durée médiane', `de la soumission à la décision${dureeTotale.n ? `<br>${echappe(etendue(dureeTotale))}` : ''}`)}
     ${tuile(attentes.length ? Math.round(100 * tenues / attentes.length) + ' %' : '–', 'Commission dans les délais', attentes.length ? `${tenues} attente(s) sur ${attentes.length} (30 j, puis 15 j)` : 'pas encore de données', attentes.length && tenues / attentes.length < .8 ? 'rouge' : 'vert')}
   </div>
   <div class="tdb-grille">
@@ -217,7 +235,7 @@ function grapheDelais(groupes) {
     const barres = ACTEURS.map((a, i) => {
       const o = g[a.k];
       const info = o.n
-        ? `${g.nom} · ${a.nom} (${a.detail}) : ${jours(o.moy)} en moyenne, médiane ${jours(o.med)}, sur ${o.n} licence(s)`
+        ? `${g.nom} · ${a.nom} (${a.detail}) : ${jours(o.moy)} en moyenne, médiane ${jours(o.med)}, ${etendue(o)}, sur ${o.n} licence(s)`
         : `${g.nom} · ${a.nom} : aucune donnée`;
       return `<span class="delai-ligne" data-info="${echappe(info)}">
         <span class="delai-barre serie-${i + 1}" style="width:${(100 * (o.moy || 0) / max).toFixed(1)}%"></span>
@@ -242,9 +260,9 @@ function grapheBarres(periodes) {
 
 function tableauTypes(groupes) {
   if (!groupes.length) return '<p class="tdb-vide">Aucune licence décidée sur la période.</p>';
-  const cel = o => `<td>${jours(o.moy)} <small>· ${jours(o.med)}</small></td>`;
+  const cel = o => `<td${o.n ? ` data-info="${echappe(etendue(o) + ', sur ' + o.n + ' licence(s)')}"` : ''}>${jours(o.moy)} <small>· ${jours(o.med)}</small></td>`;
   return `<table class="tdb-table"><thead><tr><th>Type</th><th>Décidées</th>${ACTEURS.map(a => `<th>${a.nom}<br><small>${a.detail}</small></th>`).join('')}<th>Soumission → décision</th><th>Rounds de questions</th></tr></thead><tbody>` +
-    groupes.map(g => `<tr class="${g.total ? 'total' : ''}"><td>${echappe(g.nom)}</td><td>${g.n}</td>${ACTEURS.map(a => cel(g[a.k])).join('')}${cel({ moy: g.totalMoy, med: g.totalMed })}<td>${g.rounds == null ? '–' : g.rounds.toLocaleString('fr-CH', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td></tr>`).join('') +
+    groupes.map(g => `<tr class="${g.total ? 'total' : ''}"><td>${echappe(g.nom)}</td><td>${g.n}</td>${ACTEURS.map(a => cel(g[a.k])).join('')}${cel(g.totalStats)}<td>${g.rounds == null ? '–' : g.rounds.toLocaleString('fr-CH', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td></tr>`).join('') +
     '</tbody></table>';
 }
 
