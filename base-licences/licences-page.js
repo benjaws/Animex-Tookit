@@ -110,6 +110,75 @@ let configExtension = { president: 'Daniele Roppolo', presidentSuppleant: 'Annic
 async function lireConfigExtension() {
   try { if (await Pont.verifier()) configExtension = Object.assign(configExtension, await Pont.demander('lire-config')); } catch { /* valeurs par défaut */ }
 }
+// ------------------------------------------------------------
+// Préférences d'affichage : ordre des colonnes et colonnes du mode réduit.
+// Rangées par utilisateur Animex dans le stockage local de l'extension (sur ce
+// poste, jamais dans le fichier partagé), avec une copie dans ce navigateur
+// qui sert aussi quand l'extension n'est pas là.
+// ------------------------------------------------------------
+const TRI_DEFAUT = { k: 'recuLe', sens: -1 };   // les plus récemment reçues d'abord
+const CLE_PREFS_LOCALE = 'animexLicencesPrefs';
+let prefs = { ordre: null, reduit: null };
+let prefsUtilisateur = '';
+
+function normaliserPrefs(p) {
+  const existe = k => typeof k === 'string' && k in PAR_CLE;
+  return {
+    ordre: Array.isArray(p?.ordre) ? [...new Set(p.ordre.filter(existe))] : null,
+    reduit: Array.isArray(p?.reduit) ? [...new Set(p.reduit.filter(existe))] : null,
+  };
+}
+async function chargerPrefs() {
+  let p = null, qui = '';
+  try {
+    if (await Pont.verifier()) {
+      const r = await Pont.demander('lire-prefs');
+      p = r && r.prefs; qui = (r && r.utilisateur) || '';
+    }
+  } catch { /* extension muette : préférences du navigateur */ }
+  // Sans extension, ou première fois pour cet utilisateur : celles du navigateur
+  if (!p) { try { p = JSON.parse(localStorage.getItem(CLE_PREFS_LOCALE) || 'null'); } catch { p = null; } }
+  prefs = normaliserPrefs(p);
+  prefsUtilisateur = qui;
+}
+let _minuteurPrefs = null;
+function enregistrerPrefs() {
+  try { localStorage.setItem(CLE_PREFS_LOCALE, JSON.stringify(prefs)); } catch { /* stockage bloqué */ }
+  clearTimeout(_minuteurPrefs);
+  _minuteurPrefs = setTimeout(() => { if (Pont.dispo) Pont.demander('ecrire-prefs', { prefs }).catch(() => {}); }, 300);
+}
+/** Toutes les colonnes dans l'ordre choisi ; une colonne ajoutée depuis se place après sa voisine d'origine. */
+function colonnesOrdonnees() {
+  if (!prefs.ordre || !prefs.ordre.length) return COLONNES;
+  const res = prefs.ordre.map(k => PAR_CLE[k]);
+  const connues = new Set(prefs.ordre);
+  COLONNES.forEach((c, i) => {
+    if (connues.has(c.k)) return;
+    res.splice(i ? res.indexOf(COLONNES[i - 1]) + 1 : 0, 0, c);
+  });
+  return res;
+}
+const dansReduit = c => prefs.reduit ? prefs.reduit.includes(c.k) : !!c.vue;
+/** Place la colonne k juste avant (ou après) la colonne cible. */
+function deplacerColonne(k, cible, apres) {
+  if (k === cible) return;
+  const ordre = colonnesOrdonnees().map(c => c.k).filter(x => x !== k);
+  const i = ordre.indexOf(cible);
+  if (i < 0) return;
+  ordre.splice(apres ? i + 1 : i, 0, k);
+  prefs.ordre = ordre;
+  enregistrerPrefs();
+  afficher();
+  if ($('#dlgColonnes').open) remplirDialogueColonnes();
+}
+function basculerReduit(k, oui) {
+  const s = new Set(colonnesOrdonnees().filter(dansReduit).map(c => c.k));
+  if (oui) s.add(k); else s.delete(k);
+  prefs.reduit = [...s];
+  enregistrerPrefs();
+  afficher();
+}
+
 const MSG_SANS_PONT = "Extension Animex Toolkit non détectée : installez-la et, dans chrome://extensions → Détails, activez « Autoriser l'accès aux URL de fichier », puis rechargez cette page.";
 const CLE_COLLECTE = 'licencesAnimex';
 const CLE_FUSION_LOCALE = 'licencesDerniereFusion';
@@ -513,7 +582,7 @@ async function fusionnerAnimex({ silencieux } = {}) {
 // Affichage du tableau
 // ------------------------------------------------------------
 const $ = s => document.querySelector(s);
-let tri = { k: 'noNational', sens: -1 };
+let tri = { ...TRI_DEFAUT };
 let ligneOuverte = null;
 
 function nouvelleCle() { return 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -550,7 +619,8 @@ function comparer(a, b, k) {
 }
 
 function colonnesVisibles() {
-  return $('#toutesColonnes').checked ? COLONNES : COLONNES.filter(c => c.vue);
+  const cols = colonnesOrdonnees();
+  return $('#toutesColonnes').checked ? cols : cols.filter(dansReduit);
 }
 
 // --- Filtres par colonne (ligne sous les en-têtes, comme les filtres Excel) ---
@@ -618,7 +688,7 @@ function afficherEntetes(cols) {
   if (sig !== _signatureEntetes) {
     _signatureEntetes = sig;
     thead.innerHTML = '<tr class="titres">' + cols.map(c =>
-      `<th data-k="${c.k}" title="${echappe(c.t || libelle(c))} · cliquer pour trier">${echappe(libelle(c))}</th>`).join('') + '</tr>'
+      `<th data-k="${c.k}" draggable="true" title="${echappe(c.t || libelle(c))} · cliquer pour trier, glisser pour déplacer">${echappe(libelle(c))}</th>`).join('') + '</tr>'
       + '<tr class="filtres">' + cols.map((c, i) => {
         const val = filtresCol[c.k] || '';
         if (menus[i]) {
@@ -1004,6 +1074,80 @@ $('#tableau thead').addEventListener('click', e => {
   afficherDepuisLeHaut();
 });
 $('#tableau tbody').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) ouvrir(tr.dataset.cle); });
+
+// --- Réorganiser les colonnes : glisser un en-tête, ou le dialogue « Colonnes » ---
+let _colGlissee = null;
+function ciblerDepot(e, selecteur) {
+  const el = e.target.closest(selecteur);
+  if (!el || !_colGlissee || el.dataset.k === _colGlissee) return null;
+  const r = el.getBoundingClientRect();
+  const horizontal = el.tagName === 'TH';
+  const apres = horizontal ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+  return { el, apres };
+}
+function effacerMarques() { document.querySelectorAll('.depot-avant, .depot-apres').forEach(x => x.classList.remove('depot-avant', 'depot-apres')); }
+function brancherGlisser(conteneur, selecteur) {
+  conteneur.addEventListener('dragstart', e => {
+    const el = e.target.closest(selecteur); if (!el) return;
+    _colGlissee = el.dataset.k;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', _colGlissee);
+    el.classList.add('glisse');
+  });
+  conteneur.addEventListener('dragover', e => {
+    const c = ciblerDepot(e, selecteur); if (!c) return;
+    e.preventDefault();
+    effacerMarques();
+    c.el.classList.add(c.apres ? 'depot-apres' : 'depot-avant');
+  });
+  conteneur.addEventListener('drop', e => {
+    const c = ciblerDepot(e, selecteur); if (!c) return;
+    e.preventDefault();
+    effacerMarques();
+    deplacerColonne(_colGlissee, c.el.dataset.k, c.apres);
+  });
+  conteneur.addEventListener('dragend', () => {
+    effacerMarques();
+    conteneur.querySelectorAll('.glisse').forEach(x => x.classList.remove('glisse'));
+    _colGlissee = null;
+  });
+}
+brancherGlisser($('#tableau thead'), 'tr.titres th[data-k]');
+brancherGlisser($('#listeColonnes'), 'li[data-k]');
+
+function remplirDialogueColonnes() {
+  $('#prefsQui').textContent = prefsUtilisateur
+    ? `Préférences de ${prefsUtilisateur} (utilisateur Animex), gardées sur ce poste.`
+    : (Pont.dispo ? 'Préférences gardées sur ce poste. Connectez-vous à Animex pour les avoir à votre nom.' : 'Préférences gardées dans ce navigateur.');
+  const cols = colonnesOrdonnees();
+  $('#listeColonnes').innerHTML = cols.map((c, i) => `<li data-k="${c.k}" draggable="true">
+      <span class="poignee" aria-hidden="true">⋮⋮</span>
+      <label><input type="checkbox" data-reduit="${c.k}"${dansReduit(c) ? ' checked' : ''}> ${echappe(libelle(c))}</label>
+      <span class="groupe">${echappe(c.g)}</span>
+      <button type="button" class="icone" data-monter="${c.k}" title="Monter"${i === 0 ? ' disabled' : ''}>↑</button>
+      <button type="button" class="icone" data-descendre="${c.k}" title="Descendre"${i === cols.length - 1 ? ' disabled' : ''}>↓</button>
+    </li>`).join('');
+}
+$('#btnColonnes').addEventListener('click', () => { remplirDialogueColonnes(); $('#dlgColonnes').showModal(); });
+$('#btnFermerColonnes').addEventListener('click', () => $('#dlgColonnes').close());
+$('#btnReinitColonnes').addEventListener('click', () => {
+  prefs = { ordre: null, reduit: null };
+  enregistrerPrefs();
+  afficher();
+  remplirDialogueColonnes();
+});
+$('#listeColonnes').addEventListener('change', e => {
+  const k = e.target.dataset.reduit; if (k) basculerReduit(k, e.target.checked);
+});
+$('#listeColonnes').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const ordre = colonnesOrdonnees().map(c => c.k);
+  const k = b.dataset.monter || b.dataset.descendre;
+  const i = ordre.indexOf(k);
+  if (b.dataset.monter && i > 0) deplacerColonne(k, ordre[i - 1], false);
+  if (b.dataset.descendre && i < ordre.length - 1) deplacerColonne(k, ordre[i + 1], true);
+  $('#listeColonnes').querySelector(`[data-${b.dataset.monter ? 'monter' : 'descendre'}="${k}"]`)?.focus();
+});
 let _minuteurSaisie = null;
 function afficherBientot() { clearTimeout(_minuteurSaisie); _minuteurSaisie = setTimeout(afficherDepuisLeHaut, 120); }
 /** Nouveau filtre ou tri : résultats affichés depuis le haut. */
@@ -1038,11 +1182,14 @@ $('#btnChanger').addEventListener('click', async () => {
 // Collecte terminée pendant que la page est ouverte → fusion directe
 Pont.ecouter(m => {
   if (m.type === 'config-maj') lireConfigExtension().then(() => fusionnerAnimex());
+  if (m.type === 'prefs-maj') chargerPrefs().then(() => { afficher(); if ($('#dlgColonnes').open) remplirDialogueColonnes(); });
   if (m.type === 'collecte-maj') { clearTimeout(_minuteurFusion); _minuteurFusion = setTimeout(() => fusionnerAnimex({ silencieux: true }), 1500); }
 });
 let _minuteurFusion = null;
 
 (async () => {
+  afficher();
+  await chargerPrefs();
   afficher();
   const h = BaseFichier.disponible ? await BaseFichier.lireHandle() : null;
   if (!h) { afficherConnexion('aucun'); etatFichier('non configuré', true); return; }

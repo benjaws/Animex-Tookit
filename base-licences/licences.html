@@ -50,6 +50,7 @@
       <option value="action">Avec une action</option>
     </select>
     <label class="interrupteur"><input type="checkbox" id="toutesColonnes"><span></span> Toutes les colonnes</label>
+    <button id="btnColonnes" class="fantome" title="Ordre des colonnes et colonnes du mode réduit">⚙ Colonnes</button>
     <button id="btnEffacerFiltres" class="lien" hidden>Effacer les filtres</button>
     <span class="espace"></span>
     <span id="bandeau"></span>
@@ -102,6 +103,17 @@
     <button id="btnSupprimer" class="danger">Supprimer cette licence</button>
   </div>
 </aside>
+
+<dialog id="dlgColonnes" class="dlg-colonnes">
+  <h2>Colonnes</h2>
+  <p class="aide">Glissez une ligne (ou un en-tête du tableau) pour changer l'ordre. Cochez les colonnes affichées quand « Toutes les colonnes » est désactivé.</p>
+  <p id="prefsQui" class="aide"></p>
+  <ul id="listeColonnes" class="liste-colonnes"></ul>
+  <div class="dlg-pied">
+    <button id="btnReinitColonnes" class="fantome">Réinitialiser</button>
+    <button id="btnFermerColonnes" class="primaire">Fermer</button>
+  </div>
+</dialog>
 
 <dialog id="dlgImport">
   <h2>Importer depuis Excel</h2>

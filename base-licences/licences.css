@@ -280,3 +280,21 @@ body.mode-tdb #stats, body.mode-tdb .barre, body.mode-tdb .tableau-cadre, body.m
 .tdb-table tr.total td { font-weight: 650; border-top: 1px solid var(--ligne-forte); }
 
 .bulle { position: fixed; z-index: 20; max-width: 320px; padding: 6px 10px; border-radius: 8px; font-size: 12px; pointer-events: none; background: var(--texte); color: var(--carte); box-shadow: var(--ombre-2); }
+
+/* ---------- Colonnes : ordre et mode réduit ---------- */
+#tableau thead tr.titres th[draggable="true"] { cursor: grab; }
+#tableau thead th.glisse, .liste-colonnes li.glisse { opacity: .4; }
+#tableau thead th.depot-avant { box-shadow: inset 3px 0 0 var(--accent); }
+#tableau thead th.depot-apres { box-shadow: inset -3px 0 0 var(--accent); }
+.dlg-colonnes { width: 520px; }
+.dlg-colonnes .aide { color: var(--doux); font-size: 12px; margin: 0 0 8px; }
+.liste-colonnes { list-style: none; margin: 8px 0; padding: 0; max-height: 60vh; overflow: auto; border: 1px solid var(--ligne); border-radius: 10px; }
+.liste-colonnes li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--ligne); background: var(--carte); }
+.liste-colonnes li:last-child { border-bottom: none; }
+.liste-colonnes li.depot-avant { box-shadow: inset 0 3px 0 var(--accent); }
+.liste-colonnes li.depot-apres { box-shadow: inset 0 -3px 0 var(--accent); }
+.liste-colonnes .poignee { cursor: grab; color: var(--tres-doux); letter-spacing: -2px; user-select: none; }
+.liste-colonnes label { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.liste-colonnes .groupe { color: var(--tres-doux); font-size: 11px; white-space: nowrap; }
+.liste-colonnes button.icone { width: 28px; height: 28px; }
+.liste-colonnes button.icone:disabled { opacity: .3; }

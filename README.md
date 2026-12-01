@@ -54,6 +54,7 @@ Fonctions :
 - Colonnes Animex : numéros, type, intercantonale, titre, institut, animaleries, directeur, DG, espèces, nombres d'animaux, statut, décision, validité, charges DAVI (si vide).
 - Historique des statuts (Versions) → Soumis le, Reçu le, collaboratrice (si vide), révision, Q1-Q3/R1-R2 (avant la CEA), CEA le, CEA Q/R (après ; plusieurs renvois dans un même round → le dernier), 1er/2ème comm. (onglet Commission, rôle CM, hors président), Président (réglé dans les options : le président s'il est membre, sinon son remplaçant), Préavis le, Date décision (Approved on hold).
 - Filtres sous chaque en-tête comme dans Excel (texte, menus, « >01.01.2026 », « >10 »).
+- Tri par défaut : Reçu le, les plus récentes d'abord. ⚙ Colonnes (ou glisser un en-tête) : ordre des colonnes et colonnes du mode réduit, propres à chaque utilisateur Animex et gardées sur le poste (stockage de l'extension), jamais dans le fichier partagé.
 - Nouvelle ligne : taper le n° cantonal ou national puis Tab → la page demande la licence à un onglet Animex connecté.
 - Plusieurs personnes en même temps : chaque champ est horodaté, fusion champ par champ à l'enregistrement, relecture du fichier toutes les 15 s.
 - 📋 Importer Excel (copier-coller avec les en-têtes), ⬇ CSV, 💾 Copie JSON.

@@ -187,6 +187,10 @@ async function fetchAnimex(url, options, motif) {
 }
 
 let configColonnes = {
+    // Colonnes ajoutées à la liste des tâches (désactivées par défaut : elles
+    // coûtent des appels au portail).
+    tachesDG: false,
+    tachesRecuPar: false,
     hideTargetDate: true,
     hideType: true
 };
@@ -208,6 +212,13 @@ function lireCommissairesEnregistres() {
 lireCommissairesEnregistres();
 chrome.storage?.onChanged?.addListener((changes, zone) => {
     if (zone === 'sync' && changes.commissairesListe) lireCommissairesEnregistres();
+    if (zone === 'sync' && (changes.tachesDG || changes.tachesRecuPar)) {
+        if (changes.tachesDG) configColonnes.tachesDG = changes.tachesDG.newValue === true;
+        if (changes.tachesRecuPar) configColonnes.tachesRecuPar = changes.tachesRecuPar.newValue === true;
+        // Les colonnes seront reposées (ou non) au prochain passage de la boucle.
+        document.querySelectorAll('[data-animex-col]').forEach(el => el.remove());
+        document.querySelectorAll('tr[data-animex-tache]').forEach(tr => tr.removeAttribute('data-animex-tache'));
+    }
 });
 let _lastAutoCopyAttemptUrl = '';
 let _lastDateAutoCopyAttemptUrl = '';
@@ -258,6 +269,9 @@ async function demarrerExtension() {
             if (json.person && json.person.fullName) {
                 currentUserFullName = json.person.fullName;
                 console.log("👤 Connecté :", currentUserFullName);
+                // La base des licences range ses préférences d'affichage par
+                // utilisateur Animex : elle lit ce nom via pont-base.js.
+                chrome.storage.local.set({ animexUtilisateur: currentUserFullName });
             }
         }
     } catch (err) {
@@ -379,8 +393,12 @@ function chargerPreferences() {
         chrome.storage.sync.get({
             hideTargetDate: true,
             hideType: true,
-            enableAutoCopy: true
+            enableAutoCopy: true,
+            tachesDG: false,
+            tachesRecuPar: false
         }, (items) => {
+            configColonnes.tachesDG = items.tachesDG === true;
+            configColonnes.tachesRecuPar = items.tachesRecuPar === true;
             configColonnes.hideTargetDate = items.hideTargetDate;
             configColonnes.hideType = items.hideType;
             autoCopyEnabled = items.enableAutoCopy !== false;
@@ -1262,7 +1280,10 @@ async function tachesTraiterFile() {
 
 function enrichirTableauTaches() {
     if (!window.location.hash.includes('/task/list')) return;
-    tachesChargerReception();
+    const avecDG = configColonnes.tachesDG, avecRecu = configColonnes.tachesRecuPar;
+    // Rien de coché dans les options : ni colonne, ni appel au portail.
+    if (!avecDG && !avecRecu) return;
+    if (avecRecu) tachesChargerReception();
     tachesChargerListe();
     document.querySelectorAll('table').forEach(table => {
         const ths = [...table.querySelectorAll('thead th')];
@@ -1270,7 +1291,7 @@ function enrichirTableauTaches() {
         if (iTitre < 0) return;
         if (!table.querySelector('th[data-animex-col]')) {
             const modele = ths[iTitre];
-            ['Reçue par', 'DG'].forEach(nom => {
+            [avecRecu && 'Reçue par', avecDG && 'DG'].filter(Boolean).forEach(nom => {
                 const th = document.createElement('th');
                 th.className = modele.className;
                 th.dataset.animexCol = nom;
@@ -1288,33 +1309,39 @@ function enrichirTableauTaches() {
             tr.querySelectorAll('td[data-animex-col]').forEach(td => td.remove());
             const d = demandePourTitreTache(titre);
 
-            const tdDg = document.createElement('td');
-            tdDg.dataset.animexCol = 'DG';
-            const dg = d && d.dg != null ? String(d.dg) : '';
-            if (dg) {
-                const pastille = document.createElement('span');
-                pastille.textContent = dg;
-                const couleur = dg === '3' ? '#c62828' : dg === '2' ? '#ef6c00' : '#607d8b';
-                pastille.style.cssText = `display:inline-block;min-width:22px;text-align:center;padding:2px 6px;border-radius:10px;font-weight:bold;color:#fff;background:${couleur};`;
-                tdDg.appendChild(pastille);
-            } else {
-                tdDg.textContent = _taches.chargement || !_taches.chargeLe ? '…' : '–';
-                tdDg.title = d ? 'Degré non renseigné' : 'Demande introuvable dans les demandes en cours';
-            }
-
-            const tdRecu = document.createElement('td');
-            tdRecu.dataset.animexCol = 'Reçue par';
-            const r = d ? receptionTache(d) : null;
-            if (r && r.p) tdRecu.textContent = r.p;
-            else if (r && r.pasEncore) { tdRecu.textContent = 'pas encore reçue'; tdRecu.style.color = '#c62828'; tdRecu.style.fontWeight = 'bold'; }
-            else if (r) { tdRecu.textContent = '–'; tdRecu.title = 'Reçue automatiquement (System)'; }
-            else { tdRecu.textContent = d ? '…' : '–'; tdRecu.title = d ? 'Lecture de l\'historique sur Animex…' : ''; }
-
-            cellule.after(tdRecu);
-            cellule.after(tdDg);
+            if (avecRecu) cellule.after(celluleRecuPar(d));
+            if (avecDG) cellule.after(celluleDG(d));
             tr.dataset.animexTache = marque;
         });
     });
+}
+
+function celluleDG(d) {
+    const tdDg = document.createElement('td');
+    tdDg.dataset.animexCol = 'DG';
+    const dg = d && d.dg != null ? String(d.dg) : '';
+    if (dg) {
+        const pastille = document.createElement('span');
+        pastille.textContent = dg;
+        const couleur = dg === '3' ? '#c62828' : dg === '2' ? '#ef6c00' : '#607d8b';
+        pastille.style.cssText = `display:inline-block;min-width:22px;text-align:center;padding:2px 6px;border-radius:10px;font-weight:bold;color:#fff;background:${couleur};`;
+        tdDg.appendChild(pastille);
+    } else {
+        tdDg.textContent = _taches.chargement || !_taches.chargeLe ? '…' : '–';
+        tdDg.title = d ? 'Degré non renseigné' : 'Demande introuvable dans les demandes en cours';
+    }
+    return tdDg;
+}
+
+function celluleRecuPar(d) {
+    const tdRecu = document.createElement('td');
+    tdRecu.dataset.animexCol = 'Reçue par';
+    const r = d ? receptionTache(d) : null;
+    if (r && r.p) tdRecu.textContent = r.p;
+    else if (r && r.pasEncore) { tdRecu.textContent = 'pas encore reçue'; tdRecu.style.color = '#c62828'; tdRecu.style.fontWeight = 'bold'; }
+    else if (r) { tdRecu.textContent = '–'; tdRecu.title = 'Reçue automatiquement (System)'; }
+    else { tdRecu.textContent = d ? '…' : '–'; tdRecu.title = d ? 'Lecture de l\'historique sur Animex…' : ''; }
+    return tdRecu;
 }
 
 // ── Notifications : un bouton « Archiver » par ligne ──────────────────────

@@ -22,6 +22,8 @@ function saveOptions() {
     hideTargetDate: hideTargetDate,
     hideType: hideType
     ,enableAutoCopy: enableAutoCopy
+    ,tachesDG: document.getElementById('tachesDG').checked
+    ,tachesRecuPar: document.getElementById('tachesRecuPar').checked
     ,commissairesListe: document.getElementById('commissairesListe').value
     ,president: document.getElementById('president').value.trim()
     ,presidentSuppleant: document.getElementById('presidentSuppleant').value.trim()
@@ -41,6 +43,8 @@ function restoreOptions() {
     hideTargetDate: true, // Par défaut : Masqué
     hideType: true        // Par défaut : Masqué
     ,enableAutoCopy: true
+    ,tachesDG: false
+    ,tachesRecuPar: false
     ,ntfyTopic: ''
     ,ntfyServeur: ''
     ,commissairesListe: ''
@@ -55,6 +59,8 @@ function restoreOptions() {
     document.getElementById('template').value = items.commissionTemplate;
     document.getElementById('hideTargetDate').checked = items.hideTargetDate;
     document.getElementById('hideType').checked = items.hideType;
+    document.getElementById('tachesDG').checked = items.tachesDG === true;
+    document.getElementById('tachesRecuPar').checked = items.tachesRecuPar === true;
     if (document.getElementById('enableAutoCopy')) document.getElementById('enableAutoCopy').checked = items.enableAutoCopy;
   });
 }
