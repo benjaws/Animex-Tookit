@@ -136,22 +136,43 @@ const moyenne = v => v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
 const mediane = v => { if (!v.length) return null; const t = [...v].sort((a, b) => a - b), m = t.length >> 1; return t.length % 2 ? t[m] : (t[m - 1] + t[m]) / 2; };
 const jours = x => x == null ? '–' : Math.round(x) + ' j';
 const refLicence = l => l.numCantonal || (l.noNational ? 'N° ' + l.noNational : '?');
+/**
+ * Valeurs extrêmes hautes : une licence bloquée des mois tire la moyenne vers le haut.
+ * Exclues au-delà de moyenne + k écarts-types (calculés sur toute la série), seulement
+ * s'il y a assez de licences pour que l'écart-type veuille dire quelque chose.
+ */
+const SEUILS_EXTREMES = { '2': 2, '3': 3, '': null };
+const EXTREMES_MIN_N = 5;
+function seuilExtremes(v, k) {
+  if (k == null || v.length < EXTREMES_MIN_N) return Infinity;
+  const m = moyenne(v);
+  const et = Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / (v.length - 1));
+  return et > 0 ? m + k * et : Infinity;
+}
 /** Statistiques d'une série { v, l } : moyenne, médiane, min et max avec la licence concernée. */
 function stats(items) {
   items = items.filter(x => x.v != null);
+  const seuil = seuilExtremes(items.map(x => x.v), SEUILS_EXTREMES[tdb.extremes]);
+  const exclues = items.filter(x => x.v > seuil);
+  items = items.filter(x => x.v <= seuil);
   const v = items.map(x => x.v);
-  if (!items.length) return { moy: null, med: null, n: 0 };
+  if (!items.length) return { moy: null, med: null, n: 0, exclues: exclues.length };
   const min = items.reduce((a, b) => (b.v < a.v ? b : a)), max = items.reduce((a, b) => (b.v > a.v ? b : a));
-  return { moy: moyenne(v), med: mediane(v), n: items.length, min: min.v, minRef: refLicence(min.l), max: max.v, maxRef: refLicence(max.l) };
+  return {
+    moy: moyenne(v), med: mediane(v), n: items.length, min: min.v, minRef: refLicence(min.l), max: max.v, maxRef: refLicence(max.l),
+    exclues: exclues.length, seuil, exclRefs: exclues.sort((a, b) => b.v - a.v).map(x => `${refLicence(x.l)} ${jours(x.v)}`),
+  };
 }
-const etendue = o => o && o.n ? `min ${jours(o.min)} (${o.minRef}) – max ${jours(o.max)} (${o.maxRef})` : '';
+const etendue = o => !o || !o.n ? '' : `min ${jours(o.min)} (${o.minRef}) – max ${jours(o.max)} (${o.maxRef})`
+  + (o.exclues ? ` · ${o.exclues} extrême(s) écartée(s) au-delà de ${jours(o.seuil)} : ${o.exclRefs.slice(0, 5).join(', ')}${o.exclues > 5 ? '…' : ''}` : '');
 const ordreTypes = ['N', 'R', 'SC', 'SP', 'SV', 'SR'];
 const trierTypes = (a, b) => ((ordreTypes.indexOf(a) + 1 || 99) - (ordreTypes.indexOf(b) + 1 || 99)) || a.localeCompare(b);
 
 // ------------------------------------------------------------
 // Rendu
 // ------------------------------------------------------------
-const tdb = { annee: '', type: '' };
+const tdb = { annee: '', type: '', extremes: '2' };
+try { const e = localStorage.getItem('animexLicencesExtremes'); if (e !== null && e in SEUILS_EXTREMES) tdb.extremes = e; } catch { /* défaut */ }
 
 function majTableauDeBord() {
   const zone = document.getElementById('tableauDeBord');
@@ -206,6 +227,7 @@ function majTableauDeBord() {
   <div class="tdb-filtres">
     <label>Décidées <select data-tdb="annee">${option('', 'toutes les années', tdb.annee)}${annees.map(a => option(a, 'en ' + a, tdb.annee)).join('')}</select></label>
     <label>Type <select data-tdb="type">${option('', 'tous les types', tdb.type)}${types.map(t => option(t, t, tdb.type)).join('')}</select></label>
+    <label title="Durées anormalement longues (licence bloquée…) écartées des moyennes, médianes et min-max. Le respect des délais de la commission les garde toutes.">Valeurs extrêmes <select data-tdb="extremes">${option('2', 'écartées au-delà de 2 écarts-types', tdb.extremes)}${option('3', 'écartées au-delà de 3 écarts-types', tdb.extremes)}${option('', 'conservées', tdb.extremes)}</select></label>
     <span class="tdb-note">Délais calculés sur ${mesurees.length} des ${decidees.length} licence(s) décidée(s) : ${mesurees.filter(x => x.a.source === 'animex').length} d'après l'historique Animex, ${mesurees.filter(x => x.a.source === 'colonnes').length} d'après les dates du tableau.${decidees.length - mesurees.length ? ` ${decidees.length - mesurees.length} sans date de soumission ou de décision ${decidees.length - mesurees.length > 1 ? 'ne sont pas mesurables' : 'n\'est pas mesurable'}.` : ''}</span>
   </div>
   <div class="tuiles">
@@ -294,6 +316,8 @@ function choisirOnglet(nom) {
 document.querySelector('.onglets').addEventListener('click', e => { const b = e.target.closest('[data-onglet]'); if (b) choisirOnglet(b.dataset.onglet); });
 document.getElementById('tableauDeBord').addEventListener('change', e => {
   const k = e.target.dataset?.tdb; if (!k) return;
-  tdb[k] = e.target.value; majTableauDeBord();
+  tdb[k] = e.target.value;
+  if (k === 'extremes') { try { localStorage.setItem('animexLicencesExtremes', tdb.extremes); } catch { /* sans mémoire */ } }
+  majTableauDeBord();
 });
 if (localStorage.getItem('animexLicencesOnglet') === 'tdb') choisirOnglet('tdb');
