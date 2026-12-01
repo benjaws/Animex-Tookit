@@ -194,7 +194,7 @@ chrome.runtime.onMessage.addListener((message, _exp, repondre) => {
             try {
                 const r = await chrome.tabs.sendMessage(o.id, { type: 'animex-chercher-licence', numero: message.numero });
                 // Onglet déconnecté ou réseau coupé : un autre onglet Animex peut répondre.
-                if (r && r.erreur !== 'session' && r.erreur !== 'reseau-coupe') return r;
+                if (r && !['session', 'reseau-coupe', 'reseau-pause'].includes(r.erreur)) return r;
                 if (r && derniere.erreur === 'session') derniere = r;
             } catch { /* onglet sur la page de connexion : pas de script */ }
         }

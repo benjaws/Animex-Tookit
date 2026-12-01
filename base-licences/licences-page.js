@@ -813,6 +813,7 @@ async function remplirDepuisAnimex(cle, numero) {
   try {
     const r = await Pont.demander('chercher-licence', { numero }, 120000);
     if (!r) throw new Error('pas de réponse de l\'extension');
+    if (r.erreur === 'reseau-pause') { bandeau(`Animex a renvoyé plusieurs erreurs : l'extension se met en pause ${r.minutes || 5} min par précaution. Réessayez ensuite.`, true); return; }
     if (r.erreur) { bandeau(MESSAGES_ANIMEX[r.erreur] || ('Animex : ' + echappe(r.erreur)), true); return; }
     if (!r.trouve) { bandeau(`Aucune licence « ${echappe(numero)} » trouvée sur Animex (canton).`, true); return; }
     const v = versColonnes(r.demande);

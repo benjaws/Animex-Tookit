@@ -43,70 +43,147 @@ let extensionActivee = false;
 // ============================================================
 // DISJONCTEUR RÉSEAU
 // ============================================================
-// Cette extension interroge un portail fédéral. Une boucle de requêtes y est
-// vue comme un abus et fait bannir l'utilisateur — c'est arrivé. Aucun appel
-// ne part donc plus sans passer par ce compteur : au-delà du plafond, tout le
-// réseau de l'extension est coupé pour la session, et seul un rechargement de
-// page peut le rouvrir. Mieux vaut une fonctionnalité muette qu'un accès perdu.
-const REQ_MAX_PAR_MINUTE = 20;
-const REQ_MAX_SESSION = 200;
-let _reqFenetre = [];
-let _reqTotalSession = 0;
+// Cette extension interroge un portail fédéral. Une boucle de requêtes y a
+// déjà fait bannir l'utilisateur : c'était très probablement un appel qui
+// échouait et repartait aussitôt. Aucun appel ne part donc sans passer par
+// fetchAnimex, qui applique quatre garde-fous :
+//
+//  1. Débit « humain » (seau de jetons) : un pic de RES_RAFALE appels d'un
+//     coup est permis, puis RES_PAR_MINUTE en moyenne. Un clic dans Animex en
+//     déclenche lui-même plusieurs : c'est la moyenne qui compte, pas le pic.
+//  2. Erreurs : RES_ERREURS_MAX erreurs d'affilée (400, 401, 403, 405, 415,
+//     429, 5xx, réseau) → pause de RES_PAUSE_MS. Si ça recommence après la
+//     pause → coupure jusqu'au rechargement. Un 429 met en pause tout de
+//     suite, pour au moins la durée demandée par le serveur (Retry-After).
+//  3. Coupure dure anti-boucle : au-delà de RES_COUPURE_MINUTE appels réels
+//     en une minute ou RES_COUPURE_SESSION depuis l'ouverture de la page,
+//     tout est coupé jusqu'au rechargement. Ne devrait jamais arriver.
+//  4. Espacements aléatoires (attendreAleatoire) pour les appels en série :
+//     un appel toutes les 5,000 s exactement n'a rien d'humain.
+//
+// Mieux vaut une fonctionnalité muette qu'un accès perdu.
+const RES_RAFALE = 8;
+const RES_PAR_MINUTE = 40;
+const RES_COUPURE_MINUTE = 60;
+const RES_COUPURE_SESSION = 600;
+const RES_ERREURS_MAX = 3;
+const RES_PAUSE_MS = 5 * 60 * 1000;
+const RES_PAUSES_MAX = 2;              // la 2e pause coupe pour de bon
+
+const _res = {
+    jetons: RES_RAFALE, recharge: Date.now(),
+    fenetre: [], total: 0,
+    erreursSuite: 0, pauseJusqua: 0, pauses: 0,
+};
 let _reseauCoupe = false;
 
-function _purgerFenetreReseau() {
-    const maintenant = Date.now();
-    _reqFenetre = _reqFenetre.filter(t => maintenant - t < 60000);
+function _couperReseau(raison) {
+    if (!_reseauCoupe) console.error(`Animex Toolkit: ${raison}. Réseau de l'extension coupé pour cette page — rechargez-la (F5) pour le réactiver.`);
+    _reseauCoupe = true;
 }
 
-function reseauAutorise(motif) {
-    if (_reseauCoupe) return false;
+function _rechargerJetons() {
     const maintenant = Date.now();
-    _purgerFenetreReseau();
-    if (_reqFenetre.length >= REQ_MAX_PAR_MINUTE || _reqTotalSession >= REQ_MAX_SESSION) {
-        _reseauCoupe = true;
-        console.error(`Animex Toolkit: TROP DE REQUÊTES (${motif}). Réseau de l'extension coupé pour cette page — rechargez pour le réactiver.`);
-        return false;
-    }
-    _reqFenetre.push(maintenant);
-    _reqTotalSession++;
-    return true;
+    _res.jetons = Math.min(RES_RAFALE, _res.jetons + (maintenant - _res.recharge) * RES_PAR_MINUTE / 60000);
+    _res.recharge = maintenant;
+    _res.fenetre = _res.fenetre.filter(t => maintenant - t < 60000);
 }
 
-// Les enrichissements automatiques (liste des tâches…) partagent ce plafond
-// avec ce que l'utilisateur demande lui-même (recherche d'une licence depuis la
-// base, collecte…). Sans réserve, ils le consommaient en arrière-plan : la
-// recherche suivante faisait sauter le disjoncteur et l'onglet devenait muet.
-// Ils s'arrêtent donc avant d'entamer cette réserve, sans jamais déclencher
-// le disjoncteur eux-mêmes.
-const REQ_RESERVE_MINUTE = 10;
-const REQ_RESERVE_SESSION = 80;
+/** Pause en cours après des erreurs ou un 429 : millisecondes restantes, 0 sinon. */
+function pauseReseauRestante() {
+    return Math.max(0, _res.pauseJusqua - Date.now());
+}
 
-/** Un appel d'arrière-plan peut-il partir sans entamer la réserve ? */
+function _mettreEnPause(ms, raison) {
+    _res.pauses++;
+    _res.erreursSuite = 0;
+    if (_res.pauses >= RES_PAUSES_MAX) { _couperReseau(`${raison}, à nouveau après une pause`); return; }
+    _res.pauseJusqua = Math.max(_res.pauseJusqua, Date.now() + ms);
+    console.warn(`Animex Toolkit: ${raison}. Réseau de l'extension en pause ${Math.round(ms / 60000)} min.`);
+}
+
+/** Erreur levée par fetchAnimex quand il refuse d'appeler : ne pas réessayer. */
+function _erreurReseau(code, message) {
+    const e = new Error('Animex Toolkit: ' + message);
+    e.reseau = code;   // 'coupe' | 'pause' | 'debit'
+    return e;
+}
+
+function _statutEnErreur(statut) {
+    return [400, 401, 403, 405, 415, 429].includes(statut) || statut >= 500;
+}
+
+/** Durée demandée par Retry-After (secondes ou date HTTP), au moins une minute. */
+function _dureeRetryAfter(rep) {
+    const v = rep.headers.get('retry-after');
+    let ms = 0;
+    if (v && /^\d+$/.test(v.trim())) ms = Number(v) * 1000;
+    else if (v && !isNaN(Date.parse(v))) ms = Date.parse(v) - Date.now();
+    return Math.min(60 * 60 * 1000, Math.max(60 * 1000, ms));
+}
+
+/** Un appel d'arrière-plan peut-il partir sans entamer la part gardée pour les actions demandées ? */
 function budgetArrierePlan() {
-    if (_reseauCoupe) return false;
-    _purgerFenetreReseau();
-    return _reqFenetre.length < REQ_MAX_PAR_MINUTE - REQ_RESERVE_MINUTE
-        && _reqTotalSession < REQ_MAX_SESSION - REQ_RESERVE_SESSION;
+    if (_reseauCoupe || pauseReseauRestante()) return false;
+    _rechargerJetons();
+    // Les enrichissements automatiques (liste des tâches…) laissent toujours
+    // la moitié de la rafale et 150 appels de session aux actions de l'utilisateur.
+    return _res.jetons >= RES_RAFALE / 2 && _res.total < RES_COUPURE_SESSION - 150;
 }
 
 /**
- * Attend qu'une place se libère dans la fenêtre d'une minute plutôt que de
- * faire sauter le disjoncteur : une recherche un peu plus lente vaut mieux
- * qu'un onglet coupé jusqu'au rechargement.
+ * Attend un jeton plutôt que de refuser : pour une recherche ou une collecte,
+ * un peu plus lent vaut mieux qu'un refus. Ne patiente pas pendant une pause
+ * (fetchAnimex lèvera alors une erreur claire).
  */
 async function attendreCreneauReseau() {
-    while (!_reseauCoupe) {
-        _purgerFenetreReseau();
-        if (_reqFenetre.length < REQ_MAX_PAR_MINUTE - 2) return;
-        await new Promise(r => setTimeout(r, Math.max(250, _reqFenetre[0] + 60000 - Date.now() + 100)));
+    while (!_reseauCoupe && !pauseReseauRestante()) {
+        _rechargerJetons();
+        if (_res.jetons >= 1 && _res.fenetre.length < RES_COUPURE_MINUTE - 5) return;
+        const manque = (1 - _res.jetons) * 60000 / RES_PAR_MINUTE;
+        await new Promise(r => setTimeout(r, Math.max(200, manque) + Math.random() * 300));
     }
+}
+
+/** Attente aléatoire entre min et max ms, pour espacer des appels en série. */
+function attendreAleatoire(min, max) {
+    return new Promise(r => setTimeout(r, min + Math.random() * (max - min)));
 }
 
 /** Unique porte de sortie réseau de l'extension. */
 async function fetchAnimex(url, options, motif) {
-    if (!reseauAutorise(motif || url)) throw new Error('Animex Toolkit: réseau coupé (garde anti-boucle)');
-    return fetch(url, options);
+    motif = motif || url;
+    if (_reseauCoupe) throw _erreurReseau('coupe', 'réseau coupé (garde anti-boucle), rechargez la page');
+    const pause = pauseReseauRestante();
+    if (pause) throw _erreurReseau('pause', `réseau en pause après des erreurs (encore ${Math.ceil(pause / 60000)} min)`);
+
+    _rechargerJetons();
+    if (_res.fenetre.length >= RES_COUPURE_MINUTE || _res.total >= RES_COUPURE_SESSION) {
+        _couperReseau(`TROP DE REQUÊTES (${motif})`);
+        throw _erreurReseau('coupe', 'réseau coupé (garde anti-boucle), rechargez la page');
+    }
+    // Plus de jeton : on refuse sans appeler. Rien ne part, rien ne se compte.
+    if (_res.jetons < 1) throw _erreurReseau('debit', `trop d'appels rapprochés (${motif}), réessayez dans un instant`);
+
+    _res.jetons -= 1;
+    _res.fenetre.push(Date.now());
+    _res.total++;
+
+    let rep;
+    try {
+        rep = await fetch(url, options);
+    } catch (err) {
+        if (++_res.erreursSuite >= RES_ERREURS_MAX) _mettreEnPause(RES_PAUSE_MS, `${RES_ERREURS_MAX} erreurs réseau d'affilée (${motif})`);
+        throw err;
+    }
+    if (rep.status === 429) {
+        _mettreEnPause(Math.max(RES_PAUSE_MS, _dureeRetryAfter(rep)), `le portail demande de ralentir (429, ${motif})`);
+    } else if (_statutEnErreur(rep.status)) {
+        if (++_res.erreursSuite >= RES_ERREURS_MAX) _mettreEnPause(RES_PAUSE_MS, `${RES_ERREURS_MAX} erreurs d'affilée (HTTP ${rep.status}, ${motif})`);
+    } else {
+        _res.erreursSuite = 0;
+    }
+    return rep;
 }
 
 let configColonnes = {
@@ -1075,7 +1152,8 @@ const _taches = {
     file: [], fileActive: false, appelsVisite: 0,
     version: 0,                // change quand des données arrivent : les lignes sont redessinées
 };
-const _tachesAttendre = ms => new Promise(r => setTimeout(r, ms));
+// Espacement aléatoire autour de TACHES_ESPACEMENT_MS (de 75 % à 150 %).
+const _tachesAttendre = ms => attendreAleatoire(ms * 0.75, ms * 1.5);
 
 function tachesChargerReception() {
     if (_taches.reception) return;

@@ -8,19 +8,19 @@
 //  - 1 appel « liste » (100 demandes par page) donne déjà la plupart des colonnes ;
 //  - le détail (animaux, animaleries) et le résumé d'autorisation (charges) ne sont
 //    redemandés QUE si la demande a changé depuis la dernière collecte (appVersion) ;
-//  - un appel toutes les 5 s au plus (12/min, sous le plafond de 20/min) ;
+//  - un appel toutes les 1 à 2,5 s (aléatoire), sous le débit de fetchAnimex ;
 //  - au plus LIC_MAX_APPELS appels par clic : le reste se fait au clic suivant.
 // Les données vont dans chrome.storage.local (clé « licencesAnimex ») ;
 // la page licences.html les fusionne dans la base à son ouverture.
 
 const LIC_CLE_STOCKAGE = 'licencesAnimex';
-const LIC_INTERVALLE_MS = 5000;
 const LIC_MAX_APPELS = 100;
 const LIC_TAILLE_PAGE = 100;
 
 let _licCollecteEnCours = false;
 
-const licAttendre = (ms) => new Promise(r => setTimeout(r, ms));
+// Espacement aléatoire entre deux appels en série (voir attendreAleatoire, content.js).
+const licAttendre = () => attendreAleatoire(1000, 2500);
 
 function licLireStockage() {
     return new Promise(res => chrome.storage.local.get({ [LIC_CLE_STOCKAGE]: { maj: null, demandes: {} } }, it => res(it[LIC_CLE_STOCKAGE])));
@@ -43,7 +43,7 @@ async function licChargerListe(compteur) {
     for (let page = 0; page < 20; page++) {
         const url = `${BASE_URL}${API_FORM_A_PREFIX}dto?page=${page}&size=${LIC_TAILLE_PAGE}&direction=DESC&property=nationalNumber`
             + '&activestatus=DRAFT&activestatus=PENDING&activestatus=VALID&checkCanton=true';
-        if (compteur.n > 0) await licAttendre(LIC_INTERVALLE_MS);
+        if (compteur.n > 0) await licAttendre();
         compteur.n++;
         const json = await licJson(url, {
             method: 'POST',
@@ -194,27 +194,28 @@ async function collecterLicences(majBouton) {
             if (compteur.n >= LIC_MAX_APPELS) break;
             majBouton(`${faits}/${aFaire.length}…`);
             if (!d.detail) {
-                await licAttendre(LIC_INTERVALLE_MS);
+                await licAttendre();
                 compteur.n++;
                 d.detail = licResumerDetail(await licJson(`${BASE_URL}${API_FORM_A_PREFIX}${d.id}`, undefined, 'détail licence'));
             }
             if (!d.historique && compteur.n < LIC_MAX_APPELS) {
-                await licAttendre(LIC_INTERVALLE_MS);
+                await licAttendre();
                 compteur.n++;
                 d.historique = licResumerHistorique(await licJson(`${BASE_URL}${API_FORM_A_PREFIX}${d.id}/versions`, undefined, 'historique licence'));
             }
             if (licPasseeEnCea(d) && !d.commission && compteur.n < LIC_MAX_APPELS) {
-                await licAttendre(LIC_INTERVALLE_MS);
+                await licAttendre();
                 compteur.n++;
                 try { d.commission = licResumerCommission(await licJson(`${BASE_URL}${API_COMMISSION}?applicationId=${d.id}`, undefined, 'commission licence')); }
-                catch { d.commission = []; }
+                catch (e) { if (e.reseau) throw e; d.commission = []; }
             }
             if (LIC_STATUTS_AUTORISES.includes(d.applicationStatus) && !d.autorisation && compteur.n < LIC_MAX_APPELS) {
-                await licAttendre(LIC_INTERVALLE_MS);
+                await licAttendre();
                 compteur.n++;
                 try {
                     d.autorisation = licResumerAutorisation(await licJson(`${BASE_URL}${API_AUTH_PREFIX}${d.id}/summary`, undefined, 'autorisation licence'));
                 } catch (e) {
+                    if (e.reseau) throw e;
                     d.autorisation = { erreur: String(e.message || e) };
                 }
             }
@@ -244,7 +245,7 @@ function afficherBoutonLicences() {
 
     const btn = document.createElement('button');
     btn.textContent = '📥 Collecter les licences';
-    btn.title = 'Met à jour la base locale des licences (licences.html). Lent volontairement : 1 appel / 5 s.';
+    btn.title = 'Met à jour la base locale des licences (licences.html). Lent volontairement : 1 appel toutes les 1 à 2,5 s.';
     btn.style.cssText = style + 'background:#2c3e50;';
 
     const ouvrir = document.createElement('button');
@@ -305,7 +306,7 @@ async function chercherLicence(numero) {
     if (!resume) {
         // Toutes les demandes du canton, y compris échues (INVALID)
         for (let page = 0; page < 15 && !resume; page++) {
-            if (compteur.n > 0) await licAttendre(2500);
+            if (compteur.n > 0) await licAttendre();
             compteur.n++;
             const url = `${BASE_URL}${API_FORM_A_PREFIX}dto?page=${page}&size=${LIC_TAILLE_PAGE}&direction=DESC&property=nationalNumber`
                 + '&activestatus=DRAFT&activestatus=PENDING&activestatus=VALID&activestatus=INVALID&checkCanton=true';
@@ -323,19 +324,19 @@ async function chercherLicence(numero) {
     if (!resume) return { trouve: false };
 
     const d = Object.assign({}, resume);
-    if (compteur.n > 0) await licAttendre(2500);
+    if (compteur.n > 0) await licAttendre();
     d.detail = licResumerDetail(await licJson(`${BASE_URL}${API_FORM_A_PREFIX}${d.id}`, undefined, 'détail licence'));
-    await licAttendre(2500);
+    await licAttendre();
     d.historique = licResumerHistorique(await licJson(`${BASE_URL}${API_FORM_A_PREFIX}${d.id}/versions`, undefined, 'historique licence'));
     if (licPasseeEnCea(d)) {
-        await licAttendre(2500);
+        await licAttendre();
         try { d.commission = licResumerCommission(await licJson(`${BASE_URL}${API_COMMISSION}?applicationId=${d.id}`, undefined, 'commission licence')); }
-        catch { d.commission = []; }
+        catch (e) { if (e.reseau) throw e; d.commission = []; }
     }
     if (LIC_STATUTS_AUTORISES.includes(d.applicationStatus)) {
-        await licAttendre(2500);
+        await licAttendre();
         try { d.autorisation = licResumerAutorisation(await licJson(`${BASE_URL}${API_AUTH_PREFIX}${d.id}/summary`, undefined, 'autorisation licence')); }
-        catch (e) { d.autorisation = { erreur: String(e.message || e) }; }
+        catch (e) { if (e.reseau) throw e; d.autorisation = { erreur: String(e.message || e) }; }
     }
     // Garder la collecte cohérente
     const s2 = await licLireStockage();
@@ -350,8 +351,12 @@ chrome.runtime.onMessage.addListener((message, _exp, repondre) => {
     if (typeof extensionActivee === 'undefined' || !extensionActivee) { repondre({ erreur: 'session' }); return; }
     // Disjoncteur déjà levé sur cet onglet : inutile d'essayer, le dire clairement.
     if (_reseauCoupe) { repondre({ erreur: 'reseau-coupe' }); return; }
+    if (pauseReseauRestante()) { repondre({ erreur: 'reseau-pause', minutes: Math.ceil(pauseReseauRestante() / 60000) }); return; }
     chercherLicence(message.numero)
         .then(r => repondre(r))
-        .catch(e => repondre({ erreur: _reseauCoupe ? 'reseau-coupe' : String(e.message || e) }));
+        .catch(e => repondre(
+            _reseauCoupe ? { erreur: 'reseau-coupe' }
+            : pauseReseauRestante() ? { erreur: 'reseau-pause', minutes: Math.ceil(pauseReseauRestante() / 60000) }
+            : { erreur: String(e.message || e) }));
     return true; // réponse asynchrone
 });
