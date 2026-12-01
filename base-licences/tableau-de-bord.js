@@ -2,7 +2,7 @@
 // (historique Animex, sinon reconstitué depuis les dates du tableau).
 // Trois délais de réponse, mesurés chacun pour ce qu'il est :
 //  DAVI       : de la soumission à la 1re question ou demande de révision
-//               (à défaut : transmission à la CEA, ou décision si rien entre les deux)
+//               (à défaut : transmission à la CEA ; ni l'un ni l'autre → non mesuré)
 //  Chercheur  : temps de réponse à chaque round de questions / révision
 //               (renvoi → resoumission), moyenne des rounds de la licence
 //  Commission : de la transmission à la CEA, ou d'une réponse du chercheur pendant
@@ -31,8 +31,11 @@ function analyserHistorique(h) {
   const ecart = (a, b) => (new Date(b.d) - new Date(a.d)) / JOUR;
   const res = { davi: null, chercheur: null, commission: null, reponsesChercheur: [], reponsesCommission: [], roundsDavi: 0, roundsCea: 0, attentesCea: [] };
 
-  // DAVI : soumission → 1re prise de position
-  const iPremiere = ev.findIndex((e, i) => i > 0 && (/^RETURNED_FOR/.test(e.s) || e.s === 'AWAITING_CM_STATEMENT' || DECISIONS_HISTO[e.s]));
+  // DAVI : soumission → 1re prise de position (question, révision ou transmission à la CEA).
+  // Une licence décidée sans rien de tout cela n'a pas de « 1re réponse » mesurable : la
+  // compter jusqu'à la décision recopiait la durée totale (lignes de l'Excel sans dates
+  // de questions ni de CEA) et alignait les deux médianes.
+  const iPremiere = ev.findIndex((e, i) => i > 0 && (/^RETURNED_FOR/.test(e.s) || e.s === 'AWAITING_CM_STATEMENT'));
   if (iPremiere > 0) res.davi = ecart(ev[0], ev[iPremiere]);
 
   // enCea : phase commission ouverte. chezCommission : le dossier est entre ses mains
