@@ -799,6 +799,7 @@ function rafraichirPanneau() {
 const MESSAGES_ANIMEX = {
   'aucun-onglet': 'Ouvrez Animex dans un onglet et connectez-vous, puis réessayez.',
   'session': 'L\'onglet Animex n\'est pas connecté (session expirée ?). Reconnectez-vous, puis réessayez.',
+  'reseau-coupe': 'L\'onglet Animex a bloqué les requêtes de l\'extension (protection anti-boucle). Rechargez l\'onglet Animex (F5), puis réessayez.',
 };
 let _rechercheEnCours = false;
 async function remplirDepuisAnimex(cle, numero) {

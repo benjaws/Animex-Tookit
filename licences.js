@@ -30,6 +30,7 @@ function licEcrireStockage(valeur) {
 }
 
 async function licJson(url, options, motif) {
+    await attendreCreneauReseau();
     const rep = await fetchAnimex(url, options, motif);
     const ct = rep.headers.get('content-type') || '';
     if (!rep.ok || !ct.includes('application/json')) throw new Error(`${motif} : HTTP ${rep.status}`);
@@ -347,8 +348,10 @@ async function chercherLicence(numero) {
 chrome.runtime.onMessage.addListener((message, _exp, repondre) => {
     if (message?.type !== 'animex-chercher-licence') return;
     if (typeof extensionActivee === 'undefined' || !extensionActivee) { repondre({ erreur: 'session' }); return; }
+    // Disjoncteur déjà levé sur cet onglet : inutile d'essayer, le dire clairement.
+    if (_reseauCoupe) { repondre({ erreur: 'reseau-coupe' }); return; }
     chercherLicence(message.numero)
         .then(r => repondre(r))
-        .catch(e => repondre({ erreur: String(e.message || e) }));
+        .catch(e => repondre({ erreur: _reseauCoupe ? 'reseau-coupe' : String(e.message || e) }));
     return true; // réponse asynchrone
 });

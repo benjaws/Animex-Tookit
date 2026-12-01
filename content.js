@@ -54,10 +54,15 @@ let _reqFenetre = [];
 let _reqTotalSession = 0;
 let _reseauCoupe = false;
 
+function _purgerFenetreReseau() {
+    const maintenant = Date.now();
+    _reqFenetre = _reqFenetre.filter(t => maintenant - t < 60000);
+}
+
 function reseauAutorise(motif) {
     if (_reseauCoupe) return false;
     const maintenant = Date.now();
-    _reqFenetre = _reqFenetre.filter(t => maintenant - t < 60000);
+    _purgerFenetreReseau();
     if (_reqFenetre.length >= REQ_MAX_PAR_MINUTE || _reqTotalSession >= REQ_MAX_SESSION) {
         _reseauCoupe = true;
         console.error(`Animex Toolkit: TROP DE REQUÊTES (${motif}). Réseau de l'extension coupé pour cette page — rechargez pour le réactiver.`);
@@ -66,6 +71,36 @@ function reseauAutorise(motif) {
     _reqFenetre.push(maintenant);
     _reqTotalSession++;
     return true;
+}
+
+// Les enrichissements automatiques (liste des tâches…) partagent ce plafond
+// avec ce que l'utilisateur demande lui-même (recherche d'une licence depuis la
+// base, collecte…). Sans réserve, ils le consommaient en arrière-plan : la
+// recherche suivante faisait sauter le disjoncteur et l'onglet devenait muet.
+// Ils s'arrêtent donc avant d'entamer cette réserve, sans jamais déclencher
+// le disjoncteur eux-mêmes.
+const REQ_RESERVE_MINUTE = 10;
+const REQ_RESERVE_SESSION = 80;
+
+/** Un appel d'arrière-plan peut-il partir sans entamer la réserve ? */
+function budgetArrierePlan() {
+    if (_reseauCoupe) return false;
+    _purgerFenetreReseau();
+    return _reqFenetre.length < REQ_MAX_PAR_MINUTE - REQ_RESERVE_MINUTE
+        && _reqTotalSession < REQ_MAX_SESSION - REQ_RESERVE_SESSION;
+}
+
+/**
+ * Attend qu'une place se libère dans la fenêtre d'une minute plutôt que de
+ * faire sauter le disjoncteur : une recherche un peu plus lente vaut mieux
+ * qu'un onglet coupé jusqu'au rechargement.
+ */
+async function attendreCreneauReseau() {
+    while (!_reseauCoupe) {
+        _purgerFenetreReseau();
+        if (_reqFenetre.length < REQ_MAX_PAR_MINUTE - 2) return;
+        await new Promise(r => setTimeout(r, Math.max(250, _reqFenetre[0] + 60000 - Date.now() + 100)));
+    }
 }
 
 /** Unique porte de sortie réseau de l'extension. */
@@ -1054,12 +1089,15 @@ function tachesChargerReception() {
 async function tachesChargerListe() {
     if (_taches.chargement || _taches.echecs >= 3) return;
     if (Date.now() - _taches.chargeLe < (_taches.echecs ? 5 * TACHES_RAFRAICHIR_MS : TACHES_RAFRAICHIR_MS)) return;
+    // Pas de budget : on réessaiera plus tard, sans compter d'échec.
+    if (!budgetArrierePlan()) return;
     _taches.chargement = true;
     _taches.chargeLe = Date.now();
     try {
         const index = new Map();
         for (let page = 0; page < TACHES_PAGES_MAX; page++) {
             if (page) await _tachesAttendre(TACHES_ESPACEMENT_MS);
+            if (page && !budgetArrierePlan()) break;   // la 1re page suffit pour l'essentiel
             const url = `${BASE_URL}${API_FORM_A_PREFIX}dto?page=${page}&size=100&direction=DESC&property=nationalNumber&activestatus=PENDING&activestatus=DRAFT&checkCanton=true`;
             const rep = await fetchAnimex(url, {
                 method: 'POST',
@@ -1124,6 +1162,8 @@ async function tachesTraiterFile() {
             const d = [..._taches.index.values()].find(x => x.id === id);
             if (!d) continue;
             await _tachesAttendre(TACHES_ESPACEMENT_MS);
+            // Budget épuisé : la demande reste « … », elle sera lue à la visite suivante.
+            if (!budgetArrierePlan()) break;
             _taches.appelsVisite++;
             try {
                 const rep = await fetchAnimex(`${BASE_URL}${API_FORM_A_PREFIX}${id}/versions`, undefined, 'liste des tâches : réception');
