@@ -50,7 +50,7 @@ Mise en place, une fois par poste :
 3. chrome://extensions → Animex Toolkit → Détails → activer « Autoriser l'accès aux URL de fichier » : c'est ce qui permet à la page de joindre Animex (pont-base.js). Sans ça, la base reste utilisable, sans liaison Animex.
 
 Fonctions :
-- Sur Animex, page « Applications for animal experiments » : 📥 Collecter les licences, puis 📂 Base pour les écrire dans le fichier. 1 appel / 5 s, 100 appels max par clic ; seules les demandes modifiées sont relues.
+- Sur Animex, page « Applications for animal experiments » : 📥 Collecter les licences, puis 📂 Base pour les écrire dans le fichier. 1 appel toutes les 1 à 2,5 s (aléatoire), 100 appels max par clic, pause de 5 min après 3 erreurs d’affilée ; seules les demandes modifiées sont relues.
 - Colonnes Animex : numéros, type, intercantonale, titre, institut, animaleries, directeur, DG, espèces, nombres d'animaux, statut, décision, validité, charges DAVI (si vide).
 - Historique des statuts (Versions) → Soumis le, Reçu le, collaboratrice (si vide), révision, Q1-Q3/R1-R2 (avant la CEA), CEA le, CEA Q/R (après ; plusieurs renvois dans un même round → le dernier), 1er/2ème comm. (onglet Commission, rôle CM, hors président), Président (réglé dans les options : le président s'il est membre, sinon son remplaçant), Préavis le, Date décision (Approved on hold).
 - Filtres sous chaque en-tête comme dans Excel (texte, menus, « >01.01.2026 », « >10 »).
