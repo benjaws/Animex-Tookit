@@ -1,0 +1,321 @@
+/* ==========================================================================
+   Animex Toolkit — interface modernisée (option « Interface modernisée »)
+   --------------------------------------------------------------------------
+   Toutes les règles sont sous html.animex-moderne : la classe est posée par
+   theme.js seulement si l'option est cochée. Décochée, rien ne change.
+   Uniquement de l'habillage : aucune règle ne masque ni ne déplace un élément
+   dont Animex a besoin pour fonctionner. Même palette que la base des licences.
+   ========================================================================== */
+
+html.animex-moderne {
+  --am-fond: #f5f6f8;
+  --am-carte: #ffffff;
+  --am-carte-2: #fafbfc;
+  --am-texte: #1a1d23;
+  --am-doux: #6b7280;
+  --am-tres-doux: #9ca3af;
+  --am-ligne: #e7e9ee;
+  --am-ligne-forte: #d6dae1;
+  --am-accent: #4f46e5;
+  --am-accent-fonce: #4338ca;
+  --am-accent-clair: #eef0ff;
+  --am-rouge: #c8102e;          /* rouge suisse, gardé pour l'identité */
+  --am-ombre-1: 0 1px 2px rgba(16, 24, 40, .05);
+  --am-ombre-2: 0 1px 3px rgba(16, 24, 40, .06), 0 8px 24px rgba(16, 24, 40, .06);
+  --am-rayon: 10px;
+  --am-police: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/* ---------- Base ---------- */
+html.animex-moderne body,
+html.animex-moderne .container-main {
+  background: var(--am-fond) !important;
+  color: var(--am-texte);
+  font-family: var(--am-police) !important;
+  -webkit-font-smoothing: antialiased;
+}
+html.animex-moderne :is(h1, h2, h3, h4, h5, h6, p, a, li, label, th, td, input, button, select, textarea, strong, .btn, .form-control, .nav-link) {
+  font-family: var(--am-police) !important;
+}
+html.animex-moderne h1 { font-weight: 650 !important; letter-spacing: -.02em; color: var(--am-texte) !important; font-size: 26px !important; }
+html.animex-moderne a { color: var(--am-accent); }
+html.animex-moderne a:hover { color: var(--am-accent-fonce); }
+
+/* Bandeau d'environnement (TRN = test) : une pastille, plus une barre noire */
+html.animex-moderne .environment {
+  background: #fdf1df !important; color: #b45309 !important;
+  font-weight: 700; letter-spacing: .08em; font-size: 11px;
+}
+
+/* ---------- En-tête ---------- */
+html.animex-moderne app-header header {
+  background: var(--am-carte) !important;
+  border-bottom: 1px solid var(--am-ligne);
+}
+html.animex-moderne .brand h1 { font-size: 17px !important; font-weight: 700 !important; }
+html.animex-moderne .nav-lang a,
+html.animex-moderne .nav-lang .active { border-radius: 6px; }
+html.animex-moderne .roleSelector {
+  background: var(--am-carte-2) !important; border: 1px solid var(--am-ligne-forte) !important;
+  border-radius: 10px !important; box-shadow: var(--am-ombre-1);
+}
+
+/* ---------- Menu principal ---------- */
+html.animex-moderne #main-navigation {
+  background: var(--am-carte) !important; background-image: none !important;
+  border: none !important; border-bottom: 1px solid var(--am-ligne) !important;
+  box-shadow: var(--am-ombre-1); min-height: 0 !important;
+}
+html.animex-moderne #main-navigation::before,
+html.animex-moderne #main-navigation::after { background: none !important; }
+html.animex-moderne #main-navigation-area { display: flex; flex-wrap: wrap; gap: 2px; border: none !important; }
+html.animex-moderne #main-navigation-area > li {
+  border: none !important; width: auto !important; min-width: 0 !important; background: transparent !important;
+}
+html.animex-moderne #main-navigation-area > li > a::after { display: none !important; }
+html.animex-moderne #main-navigation-area > li > a {
+  white-space: nowrap !important; width: auto !important; max-width: none !important; overflow: visible !important;
+  background: transparent !important; background-image: none !important;
+  border: none !important; border-bottom: 3px solid transparent !important;
+  box-shadow: none !important; color: var(--am-doux) !important;
+  font-weight: 550 !important; font-size: 14px !important;
+  padding: 16px 16px 13px !important; height: auto !important; min-height: 0 !important;
+}
+html.animex-moderne #main-navigation-area > li > a:hover { color: var(--am-texte) !important; background: var(--am-carte-2) !important; }
+html.animex-moderne #main-navigation-area > li.current > a,
+html.animex-moderne #main-navigation-area > li.open > a {
+  color: var(--am-texte) !important; border-bottom-color: var(--am-rouge) !important;
+}
+html.animex-moderne #main-navigation .dropdown-menu {
+  border: 1px solid var(--am-ligne) !important; border-radius: 0 0 14px 14px !important;
+  box-shadow: var(--am-ombre-2) !important; background: var(--am-carte) !important;
+}
+html.animex-moderne #main-navigation .dropdown-menu a { border-radius: 8px; padding: 6px 8px; display: inline-block; }
+html.animex-moderne #main-navigation .dropdown-menu a:hover { background: var(--am-accent-clair); text-decoration: none; }
+
+/* ---------- Contenu ---------- */
+html.animex-moderne #content.mainContent { padding-top: 12px; }
+
+/* Onglets */
+html.animex-moderne .nav-tabs { border-bottom: 1px solid var(--am-ligne) !important; }
+html.animex-moderne .nav-tabs > li > a,
+html.animex-moderne .nav-tabs .nav-link {
+  background: transparent !important; border: none !important; border-radius: 0 !important;
+  color: var(--am-doux) !important; font-weight: 550;
+}
+/* Le trait de l'onglet actif est un ::before d'Animex : on le recolore */
+html.animex-moderne .nav-tabs .nav-link::before,
+html.animex-moderne .nav-tabs > li > a::before { background: var(--am-accent) !important; }
+html.animex-moderne .nav-tabs > li > a:hover,
+html.animex-moderne .nav-tabs .nav-link:hover { color: var(--am-texte) !important; }
+html.animex-moderne .nav-tabs > li.active > a,
+html.animex-moderne .nav-tabs .nav-link.active { color: var(--am-accent) !important; }
+
+/* Blocs de recherche : cartes blanches */
+html.animex-moderne .fullText {
+  background: var(--am-carte) !important; border: 1px solid var(--am-ligne) !important;
+  border-radius: 14px !important; box-shadow: var(--am-ombre-2); padding-top: 12px; padding-bottom: 4px;
+}
+html.animex-moderne .formButtons {
+  background: transparent !important; border: none !important; box-shadow: none !important;
+}
+html.animex-moderne fieldset { border: 1px solid var(--am-ligne) !important; border-radius: var(--am-rayon); }
+
+/* Champs */
+html.animex-moderne .form-control {
+  border: 1px solid var(--am-ligne-forte) !important; border-radius: 8px !important;
+  box-shadow: none !important; background-color: var(--am-carte);
+  min-height: 36px; transition: border-color .15s, box-shadow .15s;
+}
+html.animex-moderne .form-control:focus {
+  border-color: var(--am-accent) !important; box-shadow: 0 0 0 3px var(--am-accent-clair) !important; outline: none;
+}
+html.animex-moderne .form-control[disabled],
+html.animex-moderne .form-control[readonly] { background-color: var(--am-carte-2) !important; color: var(--am-doux); }
+html.animex-moderne .input-group-addon {
+  background: var(--am-carte-2) !important; border-color: var(--am-ligne-forte) !important;
+  color: var(--am-doux); border-radius: 8px 0 0 8px !important;
+}
+html.animex-moderne .input-group .form-control:not(:first-child) { border-radius: 0 !important; }
+html.animex-moderne .input-group-btn .btn { border-radius: 0 8px 8px 0 !important; }
+html.animex-moderne .ng-select .ng-select-container {
+  border: 1px solid var(--am-ligne-forte) !important; border-radius: 8px !important; box-shadow: none !important;
+}
+html.animex-moderne .ng-select.ng-select-focused .ng-select-container {
+  border-color: var(--am-accent) !important; box-shadow: 0 0 0 3px var(--am-accent-clair) !important;
+}
+html.animex-moderne .ng-dropdown-panel {
+  border: 1px solid var(--am-ligne) !important; border-radius: 10px !important; box-shadow: var(--am-ombre-2) !important; overflow: hidden;
+}
+html.animex-moderne .ng-dropdown-panel .ng-option.ng-option-marked { background: var(--am-accent-clair) !important; }
+
+/* Boutons */
+html.animex-moderne .btn {
+  border-radius: 8px !important; font-weight: 550 !important; background-image: none !important;
+  box-shadow: var(--am-ombre-1); transition: background-color .15s, border-color .15s, color .15s;
+  text-shadow: none !important;
+}
+html.animex-moderne .btn-primary,
+html.animex-moderne .btn-info,
+html.animex-moderne .btn-save {
+  background: var(--am-accent) !important; border-color: var(--am-accent) !important; color: #fff !important;
+}
+html.animex-moderne .btn-primary:hover,
+html.animex-moderne .btn-info:hover,
+html.animex-moderne .btn-save:hover { background: var(--am-accent-fonce) !important; border-color: var(--am-accent-fonce) !important; }
+html.animex-moderne .btn-default,
+html.animex-moderne .btn-secondary,
+html.animex-moderne .btn-light,
+html.animex-moderne .btn-smoke {
+  background: var(--am-carte) !important; border: 1px solid var(--am-ligne-forte) !important; color: var(--am-texte) !important;
+}
+html.animex-moderne .btn-default:hover,
+html.animex-moderne .btn-secondary:hover,
+html.animex-moderne .btn-light:hover,
+html.animex-moderne .btn-smoke:hover { background: var(--am-carte-2) !important; border-color: var(--am-tres-doux) !important; }
+html.animex-moderne .btn-dark {
+  background: #374151 !important; border-color: #374151 !important; color: #fff !important;
+}
+html.animex-moderne .btn-dark:hover { background: #1f2937 !important; }
+html.animex-moderne .btn[disabled], html.animex-moderne .btn.disabled { opacity: .45; box-shadow: none; }
+html.animex-moderne .btn-link { box-shadow: none !important; }
+
+/* Pagination */
+html.animex-moderne .pagination > li > a,
+html.animex-moderne .pagination .page-link {
+  border: none !important; border-radius: 8px !important; color: var(--am-doux) !important; background: transparent !important;
+  margin: 0 2px;
+}
+html.animex-moderne .pagination > li > a:hover { background: var(--am-carte) !important; color: var(--am-texte) !important; }
+html.animex-moderne .pagination > .active > a,
+html.animex-moderne .pagination .page-item.active .page-link {
+  background: var(--am-accent) !important; color: #fff !important;
+}
+html.animex-moderne .pagination-container { border: none !important; }
+
+/* ---------- Tableaux de résultats ---------- */
+html.animex-moderne .table-responsive {
+  background: var(--am-carte); border: 1px solid var(--am-ligne); border-radius: 14px;
+  box-shadow: var(--am-ombre-2); overflow: auto;
+}
+html.animex-moderne .table-responsive > .table { margin-bottom: 0 !important; }
+html.animex-moderne .table > thead > tr > th,
+html.animex-moderne th.tablesorter-header {
+  background: var(--am-carte-2) !important; background-image: none !important;
+  color: var(--am-doux) !important; font-size: 11px !important; font-weight: 650 !important;
+  text-transform: uppercase; letter-spacing: .04em;
+  border: none !important; border-bottom: 1px solid var(--am-ligne) !important;
+  padding: 12px 12px !important; vertical-align: bottom !important;
+}
+html.animex-moderne th.tablesorter-header a,
+html.animex-moderne th.tablesorter-header span { color: inherit !important; }
+html.animex-moderne th.tablesorter-headerAsc,
+html.animex-moderne th.tablesorter-headerDesc { color: var(--am-accent) !important; }
+html.animex-moderne .table > tbody > tr > td {
+  border-top: none !important; border-bottom: 1px solid var(--am-ligne) !important;
+  padding: 11px 12px !important; vertical-align: middle !important;
+}
+html.animex-moderne .table-striped > tbody > tr:nth-of-type(odd),
+html.animex-moderne .table-striped > tbody > tr:nth-of-type(odd) > td { background: transparent !important; }
+html.animex-moderne .table > tbody > tr:hover > td { background: var(--am-accent-clair) !important; }
+html.animex-moderne .table > tbody > tr:last-child > td { border-bottom: none !important; }
+html.animex-moderne td.noAvailable { background: var(--am-carte) !important; border: none !important; color: var(--am-tres-doux); padding: 28px !important; }
+
+/* ---------- Pied de page ---------- */
+html.animex-moderne footer#footer {
+  background: transparent !important; border-top: 1px solid var(--am-ligne) !important; color: var(--am-doux);
+}
+
+/* ==========================================================================
+   Demande (Form A…) : en-tête, cartes de rôles, menu latéral, sections
+   ========================================================================== */
+html.animex-moderne .headerContainer { margin: 0 15px; }
+html.animex-moderne .firstHeaderRow .inline {
+  background: var(--am-carte) !important; border: 1px solid var(--am-ligne);
+  border-radius: 14px 14px 0 0; box-shadow: var(--am-ombre-1);
+}
+html.animex-moderne .firstHeaderRow .expander { background: var(--am-carte-2) !important; border-radius: 14px 0 0 0; }
+html.animex-moderne .top-header-lbl { color: var(--am-doux) !important; text-transform: uppercase; letter-spacing: .04em; }
+html.animex-moderne .secondHeaderRow {
+  background: var(--am-carte-2) !important; border-left: 1px solid var(--am-ligne); border-right: 1px solid var(--am-ligne);
+  color: var(--am-doux);
+}
+html.animex-moderne .thirdHeaderRow,
+html.animex-moderne .thirdHeaderRowCol,
+html.animex-moderne .fourthHeaderRowCol { background: var(--am-carte) !important; }
+html.animex-moderne .thirdHeaderRow {
+  border: 1px solid var(--am-ligne); border-top: none; border-radius: 0 0 14px 14px; overflow: hidden; box-shadow: var(--am-ombre-2);
+}
+/* Bandeau Demandeur / Canton */
+html.animex-moderne .topHeader.firstHeaderRowCol.active { background: var(--am-rouge) !important; }
+html.animex-moderne .topHeader.secondHeaderRowCol { background: var(--am-ligne) !important; color: var(--am-texte) !important; }
+/* Cartes de rôles (IPI, SDI, RM…) */
+html.animex-moderne .role-container {
+  background: var(--am-carte-2) !important; color: var(--am-doux) !important;
+  border: 1px solid var(--am-ligne) !important; border-radius: 12px !important; box-shadow: var(--am-ombre-1);
+}
+html.animex-moderne .role-container .role-title { color: var(--am-texte) !important; font-weight: 700; }
+html.animex-moderne .role-container.active {
+  background: var(--am-accent) !important; border-color: var(--am-accent) !important; color: #fff !important;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, .28);
+}
+html.animex-moderne .role-container.active .role-title { color: #fff !important; }
+html.animex-moderne .role-container.active .btn-light {
+  background: rgba(255, 255, 255, .16) !important; border-color: rgba(255, 255, 255, .45) !important; color: #fff !important; box-shadow: none;
+}
+html.animex-moderne .role-container.active .btn-light:hover { background: rgba(255, 255, 255, .28) !important; }
+
+/* Menu latéral */
+html.animex-moderne .applicationMenu { background: transparent !important; }
+html.animex-moderne .mimix-sidebar-card {
+  background: var(--am-carte) !important; border: 1px solid var(--am-ligne) !important;
+  border-radius: 10px !important; box-shadow: var(--am-ombre-1); margin-bottom: 6px;
+}
+html.animex-moderne .mimix-sidebar-card:hover { border-color: var(--am-accent) !important; }
+html.animex-moderne .mimix-sidebar-card p,
+html.animex-moderne .mimix-sidebar-card a { color: var(--am-texte) !important; font-weight: 550; }
+html.animex-moderne .questionInfo { background: var(--am-accent-clair) !important; color: var(--am-accent) !important; border-radius: 999px !important; }
+html.animex-moderne .applicationMenu .panel {
+  border: 1px solid var(--am-ligne) !important; border-radius: 12px !important; overflow: hidden; box-shadow: var(--am-ombre-1);
+}
+html.animex-moderne .applicationMenu .panel-heading { background: var(--am-carte-2) !important; border: none !important; }
+html.animex-moderne .applicationMenu .list-group-item {
+  border: none !important; border-top: 1px solid var(--am-ligne) !important; border-radius: 0 !important;
+}
+html.animex-moderne .applicationMenu .list-group-item:hover { background: var(--am-accent-clair) !important; }
+
+/* Formulaire */
+html.animex-moderne .mainForm { background: transparent !important; }
+html.animex-moderne .main-chapter {
+  background: var(--am-texte) !important; border-radius: 14px; margin-left: 0; margin-right: 0;
+  box-shadow: var(--am-ombre-2);
+}
+html.animex-moderne .main-chapter .is-main { background: var(--am-rouge) !important; border-radius: 999px !important; }
+/* .mainSectionHeader sert aussi dans le bandeau de chapitre : seules les sous-sections deviennent des cartes */
+html.animex-moderne .main-chapter .mainSectionHeader { background: transparent !important; border: none !important; }
+html.animex-moderne .main-chapter h2 { color: #fff !important; font-weight: 700 !important; }
+html.animex-moderne .subsection.mainSectionHeader {
+  background: var(--am-carte) !important; border: 1px solid var(--am-ligne);
+  border-radius: 12px 12px 0 0; overflow: hidden;
+}
+html.animex-moderne .mainSectionHeader .subsection-number { background: var(--am-accent) !important; color: #fff !important; }
+html.animex-moderne .formA-padding {
+  background: var(--am-carte); border: 1px solid var(--am-ligne); border-top: none;
+  border-radius: 0 0 12px 12px; box-shadow: var(--am-ombre-1);
+}
+html.animex-moderne .label-h4 { color: var(--am-texte) !important; font-weight: 650 !important; }
+html.animex-moderne .inlineRichEditorAdditionInfo { background: var(--am-carte-2) !important; border-color: var(--am-ligne) !important; border-radius: 8px !important; }
+
+/* Panneaux génériques (Bootstrap) */
+html.animex-moderne .panel:not(.applicationMenu .panel) { border-radius: 12px; border-color: var(--am-ligne); box-shadow: var(--am-ombre-1); }
+html.animex-moderne .modal-content { border-radius: 16px !important; border: 1px solid var(--am-ligne) !important; box-shadow: 0 24px 64px rgba(16, 24, 40, .18) !important; }
+html.animex-moderne .dropdown-menu { border-radius: 10px; border-color: var(--am-ligne); box-shadow: var(--am-ombre-2); }
+
+/* ---------- Ajouts de l'extension, dans le même style ---------- */
+html.animex-moderne #animex-status-counters > * { border-radius: 999px !important; }
+html.animex-moderne [data-animex-archiver] {
+  border-radius: 8px !important; border-color: var(--am-ligne-forte) !important; color: var(--am-accent) !important;
+}
+html.animex-moderne #animex-licences-boite button { border-radius: 10px !important; box-shadow: var(--am-ombre-2) !important; }
+html.animex-moderne #animex-licences-boite button:first-child { background: var(--am-texte) !important; }
+html.animex-moderne #animex-licences-boite button:nth-child(2) { background: var(--am-accent) !important; }

@@ -59,6 +59,8 @@ Fonctions :
 - Plusieurs personnes en même temps : chaque champ est horodaté, fusion champ par champ à l'enregistrement, relecture du fichier toutes les 15 s.
 - 📋 Importer Excel (copier-coller avec les en-têtes), ⬇ CSV, 💾 Copie JSON.
 
+🎨 Interface modernisée (option, désactivée par défaut) : theme-moderne.css, appliqué seulement quand la case « Interface modernisée » est cochée (classe html.animex-moderne posée par theme.js). Habillage uniquement : police, cartes, tableaux, boutons, menu, en-tête des demandes.
+
 ⚙️ Configuration (Page d'Options)
 L'extension est entièrement personnalisable. Faites un Clic-droit sur l'icône de l'extension > Options pour :
 
