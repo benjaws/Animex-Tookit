@@ -1,0 +1,45 @@
+# Construit le paquet de l'extension à chaque push sur main.
+# Nouvelle version dans manifest.json → une Release « vX.Y » est créée avec
+# les deux zip (extension pour le Chrome Web Store, base des licences).
+# Sinon le paquet reste téléchargeable dans l'onglet Actions (artefact).
+name: Paquet Chrome
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  paquet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construire les zip
+        id: paquet
+        run: |
+          python3 outils/empaqueter.py
+          echo "version=$(python3 -c 'import json; print(json.load(open("manifest.json"))["version"])')" >> "$GITHUB_OUTPUT"
+
+      - name: Artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: animex-toolkit-${{ steps.paquet.outputs.version }}
+          path: dist/*.zip
+
+      - name: Release pour une nouvelle version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.paquet.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "La release v$VERSION existe déjà : augmentez la version dans manifest.json pour en publier une nouvelle."
+          else
+            gh release create "v$VERSION" dist/*.zip \
+              --target "$GITHUB_SHA" \
+              --title "Animex Toolkit $VERSION" \
+              --generate-notes
+          fi

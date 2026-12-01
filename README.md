@@ -101,3 +101,10 @@ host_permissions : Uniquement restreint au domaine animex-ch.blv.admin.ch.
 
 
 Note : Ceci est un outil tiers développé pour faciliter l'usage de la plateforme et n'est pas officiellement affilié à l'OSAV (BLV).
+
+📦 Télécharger et publier
+- Chaque push sur `main` construit le paquet (workflow « Paquet Chrome »). Quand la version de `manifest.json` change, une Release `vX.Y` est créée avec deux fichiers :
+  - `animex-toolkit-X.Y.zip` : l'extension, à envoyer tel quel au Chrome Web Store (manifest à la racine) ;
+  - `base-licences-X.Y.zip` : la page de la base, à décompresser sur le disque réseau.
+- Pour publier une mise à jour : augmenter `"version"` dans `manifest.json`, pousser sur `main`, puis téléverser le zip de la Release dans le tableau de bord développeur du Chrome Web Store (Package → Upload new package).
+- En local : `python3 outils/empaqueter.py` (résultat dans `dist/`).
