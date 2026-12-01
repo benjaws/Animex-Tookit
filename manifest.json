@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Animex Toolkit",
-  "version": "3.18",
+  "version": "3.19",
   "description": "Améliore l'interface Animex : Charges, Alertes GM/Sexe, Templates d'emails et Options personnalisables.",
   "icons": {
     "16": "icon16.png",
@@ -40,6 +40,22 @@
       "css": ["theme-moderne.css"],
       "js": ["theme.js"],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.animex-ch.blv.admin.ch/*",
+        "https://www.animex-ch-t.blv.admin.ch/*"
+      ],
+      "exclude_matches": [
+        "*://*/api/*",
+        "*://*/auth/*",
+        "*://*/saml*",
+        "*://*/*login*",
+        "*://*/*error*"
+      ],
+      "js": ["defilement.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
     },
     {
       "matches": [

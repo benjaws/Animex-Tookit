@@ -61,6 +61,8 @@ Fonctions :
 
 🎨 Interface modernisée (option, désactivée par défaut) : theme-moderne.css, appliqué seulement quand la case « Interface modernisée » est cochée (classe html.animex-moderne posée par theme.js). Habillage uniquement : police, cartes, tableaux, boutons, menu, en-tête des demandes.
 
+🏎️ Défilement allégé (option, désactivée par défaut) : defilement.js, exécuté dans la page avant Angular, limite l'écouteur « scroll » d'Animex à un appel toutes les 150 ms (dernier appel à l'arrêt). Animex recalculait l'affichage à chaque mouvement, d'où des blocages de 50-60 ms pendant le défilement des longues demandes.
+
 ⚙️ Configuration (Page d'Options)
 L'extension est entièrement personnalisable. Faites un Clic-droit sur l'icône de l'extension > Options pour :
 

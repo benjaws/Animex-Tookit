@@ -12,6 +12,13 @@
         appliquer(interfaceModerne);
         try { localStorage.setItem('animexInterfaceModerne', interfaceModerne ? '1' : '0'); } catch { /* idem */ }
     });
+    // Défilement allégé : defilement.js tourne dans la page et ne voit pas le
+    // stockage de l'extension ; il lit ce relais au chargement suivant.
+    const relayerDefilement = (oui) => { try { localStorage.setItem('animexDefilementAllege', oui ? '1' : '0'); } catch { /* idem */ } };
+    chrome.storage.sync.get({ defilementAllege: false }, ({ defilementAllege }) => relayerDefilement(defilementAllege === true));
+    chrome.storage.onChanged.addListener((ch, zone) => {
+        if (zone === 'sync' && ch.defilementAllege) relayerDefilement(ch.defilementAllege.newValue === true);
+    });
     chrome.storage.onChanged.addListener((ch, zone) => {
         if (zone !== 'sync' || !ch.interfaceModerne) return;
         appliquer(ch.interfaceModerne.newValue);
