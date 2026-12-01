@@ -1,17 +1,22 @@
-// Tableau de bord : statistiques calculées depuis l'historique Animex de chaque licence.
-// Chaque intervalle entre deux changements de statut est attribué à qui a la main :
-//  DAVI       : soumise, reçue, resoumise (hors phase CEA), préavis rendu
-//  Chercheur  : renvoyée pour réponse / pour révision
-//  Commission : attente de l'avis CEA, réponse du chercheur pendant la phase CEA
-// Durées mesurées de la 1re soumission à la décision (autorisée, refusée, retirée).
+// Tableau de bord : statistiques calculées depuis l'historique de chaque licence
+// (historique Animex, sinon reconstitué depuis les dates du tableau).
+// Trois délais de réponse, mesurés chacun pour ce qu'il est :
+//  DAVI       : de la soumission à la 1re question ou demande de révision
+//               (à défaut : transmission à la CEA, ou décision si rien entre les deux)
+//  Chercheur  : temps de réponse à chaque round de questions / révision
+//               (renvoi → resoumission), moyenne des rounds de la licence
+//  Commission : de la transmission à la CEA, ou d'une réponse du chercheur pendant
+//               la phase CEA, jusqu'au round de questions suivant ou au préavis ;
+//               moyenne des rounds de la licence
+// Plus la durée totale, de la 1re soumission à la décision (autorisée, refusée, retirée).
 'use strict';
 
 const JOUR = 86400000;
 const DECISIONS_HISTO = { APPROVED_ON_HOLD: 'autorisee', APPROVED: 'autorisee', REJECTED: 'refusee', WITHDRAWN: 'retiree' };
 const ACTEURS = [
-  { k: 'davi', nom: 'DAVI' },
-  { k: 'chercheur', nom: 'Chercheur' },
-  { k: 'commission', nom: 'Commission' },
+  { k: 'davi', nom: 'DAVI', detail: '1re réponse après soumission' },
+  { k: 'chercheur', nom: 'Chercheur', detail: 'réponse, par round' },
+  { k: 'commission', nom: 'Commission', detail: 'réponse, par round' },
 ];
 
 /** Analyse de l'historique d'une licence (null si inexploitable). */
@@ -22,30 +27,44 @@ function analyserHistorique(h) {
   const iDebut = h.findIndex(e => e.s === 'SUBMITTED');
   if (iDebut < 0) return null;
   const iFin = h.findIndex((e, i) => i > iDebut && DECISIONS_HISTO[e.s]);
-  const fin = iFin >= 0 ? iFin : h.length - 1;
-  const res = { davi: 0, chercheur: 0, commission: 0, roundsDavi: 0, roundsCea: 0, attentesCea: [] };
-  let enCea = false, reponsesCea = 0, attente = null;
-  const fermerAttente = () => { if (attente) { res.attentesCea.push(attente); attente = null; } };
-  for (let i = iDebut; i < fin; i++) {
-    const e = h[i], duree = (new Date(h[i + 1].d) - new Date(e.d)) / JOUR;
-    if (e.s === 'AWAITING_CM_STATEMENT') enCea = true;
-    else if (enCea && (e.s === 'RECEIVED' || e.s === 'CM_STATEMENT_SUBMITTED')) enCea = false;
-    let acteur;
-    if (/^RETURNED_FOR/.test(e.s)) {
-      acteur = 'chercheur';
-      if (e.s === 'RETURNED_FOR_ANSWER') enCea ? res.roundsCea++ : res.roundsDavi++;
-    } else if (enCea && (e.s === 'AWAITING_CM_STATEMENT' || e.s === 'RESUBMITTED_WITH_ANSWER')) acteur = 'commission';
-    else if (/^(SUBMITTED|RECEIVED|RESUBMITTED_WITH_|CM_STATEMENT_SUBMITTED)/.test(e.s)) acteur = 'davi';
-    if (!acteur) continue;
-    res[acteur] += duree;
-    // Attentes de la commission (intervalles consécutifs fusionnés) : 30 j la 1re fois, 15 j ensuite
-    if (acteur === 'commission') {
-      if (!attente) attente = { jours: 0, delai: reponsesCea ? DELAI_CEA_SUIVANT : DELAI_CEA_PREMIER };
-      attente.jours += duree;
-    } else fermerAttente();
-    if (enCea && e.s === 'RETURNED_FOR_ANSWER') reponsesCea++;
+  const ev = h.slice(iDebut, iFin >= 0 ? iFin + 1 : h.length);
+  const ecart = (a, b) => (new Date(b.d) - new Date(a.d)) / JOUR;
+  const res = { davi: null, chercheur: null, commission: null, reponsesChercheur: [], reponsesCommission: [], roundsDavi: 0, roundsCea: 0, attentesCea: [] };
+
+  // DAVI : soumission → 1re prise de position
+  const iPremiere = ev.findIndex((e, i) => i > 0 && (/^RETURNED_FOR/.test(e.s) || e.s === 'AWAITING_CM_STATEMENT' || DECISIONS_HISTO[e.s]));
+  if (iPremiere > 0) res.davi = ecart(ev[0], ev[iPremiere]);
+
+  let enCea = false, debutRound = null, debutCommission = null;
+  const fermerCommission = e => {
+    if (!debutCommission) return;
+    const jours = ecart(debutCommission, e);
+    res.reponsesCommission.push(jours);
+    // Délai réglementaire : 30 j pour la 1re prise de position, 15 j après chaque réponse
+    res.attentesCea.push({ jours, delai: res.attentesCea.length ? DELAI_CEA_SUIVANT : DELAI_CEA_PREMIER });
+    debutCommission = null;
+  };
+  for (const e of ev) {
+    if (e.s === 'AWAITING_CM_STATEMENT') {
+      enCea = true;
+      if (!debutCommission) debutCommission = e;
+    } else if (/^RETURNED_FOR/.test(e.s)) {
+      // Plusieurs statuts « RETURNED_FOR_… » d'affilée (révision SDI, AWOI…) = un seul round
+      if (!debutRound) {
+        debutRound = e;
+        if (enCea) { res.roundsCea++; fermerCommission(e); } else res.roundsDavi++;
+      }
+    } else if (/^RESUBMITTED_WITH_/.test(e.s)) {
+      if (debutRound) { res.reponsesChercheur.push(ecart(debutRound, e)); debutRound = null; }
+      // Pendant la phase CEA, la réponse du chercheur relance le délai de la commission
+      if (enCea) debutCommission = e;
+    } else if (e.s === 'CM_STATEMENT_SUBMITTED') {
+      fermerCommission(e);
+      enCea = false;
+    }
   }
-  fermerAttente();
+  res.chercheur = moyenne(res.reponsesChercheur);
+  res.commission = moyenne(res.reponsesCommission);
   if (iFin >= 0) {
     res.decision = DECISIONS_HISTO[h[iFin].s];
     res.decideLe = new Date(h[iFin].d);
@@ -66,7 +85,7 @@ function decisionLigne(l, a) {
 // le déroulé est reconstitué depuis les dates du tableau, dans l'ordre des colonnes.
 const COLONNES_HISTORIQUE = [
   ['soumisLe', 'SUBMITTED'], ['recuLe', 'RECEIVED'],
-  ['renvoyeeRevision', 'RETURNED_FOR_REVISION'], ['recuLe2', 'RESUBMITTED_WITH_REVISION'],
+  ['renvoyeeRevision', 'RETURNED_FOR_REWRITE'], ['recuLe2', 'RESUBMITTED_WITH_REWRITE'],
   ['q1', 'RETURNED_FOR_ANSWER'], ['r1', 'RESUBMITTED_WITH_ANSWER'],
   ['q2', 'RETURNED_FOR_ANSWER'], ['r2', 'RESUBMITTED_WITH_ANSWER'],
   ['q3', 'RETURNED_FOR_ANSWER'],
@@ -139,7 +158,8 @@ function majTableauDeBord() {
   const groupes = [...new Set(decidees.map(x => x.type))].sort(trierTypes).map(t => ({ nom: t, lignes: mesurees.filter(x => x.type === t), n: decidees.filter(x => x.type === t).length }));
   if (groupes.length > 1) groupes.push({ nom: 'Toutes', lignes: mesurees, n: decidees.length, total: true });
   groupes.forEach(g => {
-    ACTEURS.forEach(a => { const v = g.lignes.map(x => x.a[a.k]); g[a.k] = { moy: moyenne(v), med: mediane(v) }; });
+    // Chaque délai sur les licences où il existe (sans round de questions, pas de temps de réponse du chercheur)
+    ACTEURS.forEach(a => { const v = g.lignes.map(x => x.a[a.k]).filter(x => x != null); g[a.k] = { moy: moyenne(v), med: mediane(v), n: v.length }; });
     const t = g.lignes.map(x => x.a.total);
     g.totalMoy = moyenne(t); g.totalMed = mediane(t);
     g.rounds = moyenne(g.lignes.map(x => x.a.roundsDavi + x.a.roundsCea));
@@ -175,9 +195,9 @@ function majTableauDeBord() {
   </div>
   <div class="tdb-grille">
     <section class="carte-graphe">
-      <h3>Où passe le temps <small>durée moyenne par type, en jours</small></h3>
-      <div class="legende-graphe">${ACTEURS.map((a, i) => `<span><i class="serie-${i + 1}"></i>${a.nom}</span>`).join('')}</div>
-      ${grapheEmpile(groupes)}
+      <h3>Délais de réponse <small>moyenne par type, en jours</small></h3>
+      <div class="legende-graphe">${ACTEURS.map((a, i) => `<span><i class="serie-${i + 1}"></i>${a.nom} <small>${a.detail}</small></span>`).join('')}</div>
+      ${grapheDelais(groupes)}
     </section>
     <section class="carte-graphe">
       <h3>Licences décidées <small>${tdb.annee ? 'par mois, ' + tdb.annee : 'par année'}</small></h3>
@@ -190,20 +210,22 @@ function majTableauDeBord() {
   </section>`;
 }
 
-function grapheEmpile(groupes) {
-  if (!groupes.some(g => g.lignes.length)) return '<p class="tdb-vide">Pas encore de licence décidée avec historique Animex.</p>';
-  const max = Math.max(...groupes.map(g => ACTEURS.reduce((s, a) => s + (g[a.k].moy || 0), 0)), 1);
+function grapheDelais(groupes) {
+  if (!groupes.some(g => g.lignes.length)) return '<p class="tdb-vide">Pas encore de licence décidée mesurable.</p>';
+  const max = Math.max(...groupes.flatMap(g => ACTEURS.map(a => g[a.k].moy || 0)), 1);
   return '<div class="empile">' + groupes.map(g => {
-    const somme = ACTEURS.reduce((s, a) => s + (g[a.k].moy || 0), 0);
-    const segs = ACTEURS.map((a, i) => {
-      const v = g[a.k].moy || 0;
-      if (v <= 0) return '';
-      const info = `${g.nom} · ${a.nom} : ${jours(v)} en moyenne (médiane ${jours(g[a.k].med)}), sur ${g.lignes.length} licence(s) mesurée(s) / ${g.n} décidée(s)`;
-      return `<span class="seg serie-${i + 1}" style="flex-grow:${v}" data-info="${echappe(info)}"></span>`;
+    const barres = ACTEURS.map((a, i) => {
+      const o = g[a.k];
+      const info = o.n
+        ? `${g.nom} · ${a.nom} (${a.detail}) : ${jours(o.moy)} en moyenne, médiane ${jours(o.med)}, sur ${o.n} licence(s)`
+        : `${g.nom} · ${a.nom} : aucune donnée`;
+      return `<span class="delai-ligne" data-info="${echappe(info)}">
+        <span class="delai-barre serie-${i + 1}" style="width:${(100 * (o.moy || 0) / max).toFixed(1)}%"></span>
+        <span class="empile-val">${jours(o.moy)}</span></span>`;
     }).join('');
     return `<div class="empile-ligne${g.total ? ' total' : ''}">
       <span class="empile-nom">${echappe(g.nom)} <small>${g.lignes.length}</small></span>
-      <span class="empile-piste"><span class="empile-barre" style="width:${(100 * somme / max).toFixed(1)}%">${segs}</span><span class="empile-val">${jours(somme)}</span></span>
+      <span class="delais">${barres}</span>
     </div>`;
   }).join('') + '</div>';
 }
@@ -221,7 +243,7 @@ function grapheBarres(periodes) {
 function tableauTypes(groupes) {
   if (!groupes.length) return '<p class="tdb-vide">Aucune licence décidée sur la période.</p>';
   const cel = o => `<td>${jours(o.moy)} <small>· ${jours(o.med)}</small></td>`;
-  return `<table class="tdb-table"><thead><tr><th>Type</th><th>Décidées</th>${ACTEURS.map(a => `<th>${a.nom}</th>`).join('')}<th>Total</th><th>Rounds de questions</th></tr></thead><tbody>` +
+  return `<table class="tdb-table"><thead><tr><th>Type</th><th>Décidées</th>${ACTEURS.map(a => `<th>${a.nom}<br><small>${a.detail}</small></th>`).join('')}<th>Soumission → décision</th><th>Rounds de questions</th></tr></thead><tbody>` +
     groupes.map(g => `<tr class="${g.total ? 'total' : ''}"><td>${echappe(g.nom)}</td><td>${g.n}</td>${ACTEURS.map(a => cel(g[a.k])).join('')}${cel({ moy: g.totalMoy, med: g.totalMed })}<td>${g.rounds == null ? '–' : g.rounds.toLocaleString('fr-CH', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td></tr>`).join('') +
     '</tbody></table>';
 }
