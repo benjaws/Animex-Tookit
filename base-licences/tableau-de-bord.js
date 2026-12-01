@@ -17,7 +17,8 @@ const ACTEURS = [
 /** Analyse de l'historique d'une licence (null si inexploitable). */
 function analyserHistorique(h) {
   if (!Array.isArray(h) || !h.length) return null;
-  h = [...h].sort((a, b) => (a.d < b.d ? -1 : 1));
+  // Tri stable : deux événements du même jour gardent leur ordre (dates du tableau sans heure)
+  h = [...h].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
   const iDebut = h.findIndex(e => e.s === 'SUBMITTED');
   if (iDebut < 0) return null;
   const iFin = h.findIndex((e, i) => i > iDebut && DECISIONS_HISTO[e.s]);
@@ -61,11 +62,43 @@ function decisionLigne(l, a) {
   return k ? { decision: k, le: versDate(l.dateDecision) } : null;
 }
 
+// Sans historique Animex (licences importées de l'Excel, ou jamais collectées),
+// le déroulé est reconstitué depuis les dates du tableau, dans l'ordre des colonnes.
+const COLONNES_HISTORIQUE = [
+  ['soumisLe', 'SUBMITTED'], ['recuLe', 'RECEIVED'],
+  ['renvoyeeRevision', 'RETURNED_FOR_REVISION'], ['recuLe2', 'RESUBMITTED_WITH_REVISION'],
+  ['q1', 'RETURNED_FOR_ANSWER'], ['r1', 'RESUBMITTED_WITH_ANSWER'],
+  ['q2', 'RETURNED_FOR_ANSWER'], ['r2', 'RESUBMITTED_WITH_ANSWER'],
+  ['q3', 'RETURNED_FOR_ANSWER'],
+  ['ceaLe', 'AWAITING_CM_STATEMENT'],
+  ['ceaQ1', 'RETURNED_FOR_ANSWER'], ['ceaR1', 'RESUBMITTED_WITH_ANSWER'],
+  ['ceaQ2', 'RETURNED_FOR_ANSWER'], ['ceaR2', 'RESUBMITTED_WITH_ANSWER'],
+  ['preavisLe', 'CM_STATEMENT_SUBMITTED'],
+];
+const STATUT_DECISION = { autorisee: 'APPROVED', refusee: 'REJECTED', retiree: 'WITHDRAWN' };
+function historiqueDepuisColonnes(l, dec) {
+  if (!dec || !dec.le) return null;
+  const h = [];
+  for (const [k, s] of COLONNES_HISTORIQUE) {
+    const d = versDate(l[k]);
+    if (d) h.push({ s, d: d.toISOString() });
+  }
+  if (!h.some(e => e.s === 'SUBMITTED')) return null;
+  h.push({ s: STATUT_DECISION[dec.decision], d: dec.le.toISOString() });
+  return h;
+}
+
 const _cacheAnalyse = new WeakMap();
 function analyseLigne(l) {
   if (!_cacheAnalyse.has(l)) {
-    const a = analyserHistorique(l._historique);
-    _cacheAnalyse.set(l, { a, dec: decisionLigne(l, a) });
+    let a = analyserHistorique(l._historique), dec = decisionLigne(l, a);
+    if (a) a.source = 'animex';
+    else {
+      a = analyserHistorique(historiqueDepuisColonnes(l, dec));
+      // Une date de décision antérieure à la soumission = saisie à vérifier : on l'écarte
+      if (a && a.total != null && a.total >= 0) a.source = 'colonnes'; else a = null;
+    }
+    _cacheAnalyse.set(l, { a, dec });
   }
   return _cacheAnalyse.get(l);
 }
@@ -132,7 +165,7 @@ function majTableauDeBord() {
   <div class="tdb-filtres">
     <label>Décidées <select data-tdb="annee">${option('', 'toutes les années', tdb.annee)}${annees.map(a => option(a, 'en ' + a, tdb.annee)).join('')}</select></label>
     <label>Type <select data-tdb="type">${option('', 'tous les types', tdb.type)}${types.map(t => option(t, t, tdb.type)).join('')}</select></label>
-    <span class="tdb-note">${mesurees.length} licence(s) avec historique Animex sur ${decidees.length} décidée(s) : les délais portent sur celles-là.</span>
+    <span class="tdb-note">Délais calculés sur ${mesurees.length} des ${decidees.length} licence(s) décidée(s) : ${mesurees.filter(x => x.a.source === 'animex').length} d'après l'historique Animex, ${mesurees.filter(x => x.a.source === 'colonnes').length} d'après les dates du tableau.${decidees.length - mesurees.length ? ` ${decidees.length - mesurees.length} sans date de soumission ou de décision ${decidees.length - mesurees.length > 1 ? 'ne sont pas mesurables' : 'n\'est pas mesurable'}.` : ''}</span>
   </div>
   <div class="tuiles">
     ${tuile(decidees.length, `Licences décidées <small>${libPeriode}</small>`, `${parDecision('autorisee')} autorisées · ${parDecision('refusee')} refusées · ${parDecision('retiree')} retirées`)}
@@ -165,7 +198,7 @@ function grapheEmpile(groupes) {
     const segs = ACTEURS.map((a, i) => {
       const v = g[a.k].moy || 0;
       if (v <= 0) return '';
-      const info = `${g.nom} · ${a.nom} : ${jours(v)} en moyenne (médiane ${jours(g[a.k].med)}), ${g.lignes.length} licence(s)`;
+      const info = `${g.nom} · ${a.nom} : ${jours(v)} en moyenne (médiane ${jours(g[a.k].med)}), sur ${g.lignes.length} licence(s) mesurée(s) / ${g.n} décidée(s)`;
       return `<span class="seg serie-${i + 1}" style="flex-grow:${v}" data-info="${echappe(info)}"></span>`;
     }).join('');
     return `<div class="empile-ligne${g.total ? ' total' : ''}">
