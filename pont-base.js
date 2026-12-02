@@ -40,6 +40,11 @@
             });
             return;
         }
+        if (m.type === 'ecrire-actions') {
+            // « Date Action » de la base, pour l'onglet « Mes tâches » sur Animex
+            chrome.storage.local.set({ actionsBase: { maj: new Date().toISOString(), lignes: Array.isArray(m.lignes) ? m.lignes.slice(0, 2000) : [] } }, () => repondre(m.id, { ok: true }));
+            return;
+        }
         if (m.type === 'lire-config') {
             chrome.storage.sync.get({ president: 'Daniele Roppolo', presidentSuppleant: 'Annick Clerc Bérod' }, it => repondre(m.id, it));
             return;

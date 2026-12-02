@@ -11,6 +11,11 @@
 
 const NOUVEAUTES = [
     {
+        version: '3.21', date: '2026-12-02', points: [
+            'Nouvel onglet « Mes tâches » sur la page des tâches : délais de la commission, dossiers à traiter, chercheurs à relancer, Date Action de la base, fins de validité, et vos propres tâches.',
+        ]
+    },
+    {
         version: '3.20', date: '2026-12-02', points: [
             'Les nouveautés de l\'extension s\'affichent ici, sur la page d\'accueil d\'Animex.',
         ]

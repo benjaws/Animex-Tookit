@@ -767,7 +767,23 @@ $('.tableau-cadre').addEventListener('scroll', () => {
 }, { passive: true });
 window.addEventListener('resize', () => rendreFenetre(false));
 
+// « Date Action » transmises à l'extension pour l'onglet « Mes tâches » d'Animex
+let _signatureActions = '', _minuteurActions = null;
+function transmettreActions() {
+  clearTimeout(_minuteurActions);
+  _minuteurActions = setTimeout(() => {
+    if (!Pont.dispo || !fichier) return;
+    const lignes = base.lignes.filter(l => !l._supprime && String(l.dateAction || '').trim())
+      .map(l => ({ ref: l.numCantonal || (l.noNational ? 'N° ' + l.noNational : ''), titre: l.titre || '', action: l.action || '', dateAction: l.dateAction, animexId: l._animexId || '' }));
+    const sig = JSON.stringify(lignes);
+    if (sig === _signatureActions) return;
+    _signatureActions = sig;
+    Pont.demander('ecrire-actions', { lignes }).catch(() => { _signatureActions = ''; });
+  }, 2000);
+}
+
 function afficher() {
+  transmettreActions();
   const cols = colonnesVisibles();
   afficherEntetes(cols);
   const lignes = lignesFiltrees();
