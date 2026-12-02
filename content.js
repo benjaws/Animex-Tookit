@@ -317,6 +317,7 @@ function lancerBouclePrincipale() {
         copierDateVersInput();
         telechargerCertificatDuModal();
         gererBadgeARetourner();
+        if (typeof afficherNouveautes === 'function') afficherNouveautes();
 
     }, 800); 
 }

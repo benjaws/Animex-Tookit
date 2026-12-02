@@ -24,6 +24,7 @@ function saveOptions() {
     ,enableAutoCopy: enableAutoCopy
     ,interfaceModerne: document.getElementById('interfaceModerne').checked
     ,defilementAllege: document.getElementById('defilementAllege').checked
+    ,nouveautesAccueil: document.getElementById('nouveautesAccueil').checked
     ,tachesDG: document.getElementById('tachesDG').checked
     ,tachesRecuPar: document.getElementById('tachesRecuPar').checked
     ,commissairesListe: document.getElementById('commissairesListe').value
@@ -49,6 +50,7 @@ function restoreOptions() {
     ,tachesRecuPar: false
     ,interfaceModerne: false
     ,defilementAllege: false
+    ,nouveautesAccueil: true
     ,ntfyTopic: ''
     ,ntfyServeur: ''
     ,commissairesListe: ''
@@ -66,6 +68,7 @@ function restoreOptions() {
     document.getElementById('tachesDG').checked = items.tachesDG === true;
     document.getElementById('interfaceModerne').checked = items.interfaceModerne === true;
     document.getElementById('defilementAllege').checked = items.defilementAllege === true;
+    document.getElementById('nouveautesAccueil').checked = items.nouveautesAccueil !== false;
     document.getElementById('tachesRecuPar').checked = items.tachesRecuPar === true;
     if (document.getElementById('enableAutoCopy')) document.getElementById('enableAutoCopy').checked = items.enableAutoCopy;
   });

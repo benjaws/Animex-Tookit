@@ -110,3 +110,4 @@ Note : Ceci est un outil tiers développé pour faciliter l'usage de la platefor
   - `base-licences-X.Y.zip` : la page de la base, à décompresser sur le disque réseau.
 - Pour publier une mise à jour : augmenter `"version"` dans `manifest.json`, pousser sur `main`, puis téléverser le zip de la Release dans le tableau de bord développeur du Chrome Web Store (Package → Upload new package).
 - En local : `python3 outils/empaqueter.py` (résultat dans `dist/`).
+- À chaque nouvelle version, ajouter une entrée en tête de `NOUVEAUTES` dans `nouveautes.js` : elle s'affiche sur la page d'accueil d'Animex, avec la pastille « Nouveau » jusqu'à « Marquer comme lu ».

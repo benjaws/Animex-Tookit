@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Animex Toolkit",
-  "version": "3.19",
+  "version": "3.20",
   "description": "Améliore l'interface Animex : Charges, Alertes GM/Sexe, Templates d'emails et Options personnalisables.",
   "icons": {
     "16": "icon16.png",
@@ -73,7 +73,8 @@
       ],
       "js": [
         "content.js",
-        "licences.js"
+        "licences.js",
+        "nouveautes.js"
       ],
       "run_at": "document_idle"
     },
