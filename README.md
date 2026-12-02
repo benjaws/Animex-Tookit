@@ -64,7 +64,7 @@ Fonctions :
 🏎️ Défilement allégé (option, désactivée par défaut) : defilement.js, exécuté dans la page avant Angular, limite l'écouteur « scroll » d'Animex à un appel toutes les 150 ms (dernier appel à l'arrêt). Animex recalculait l'affichage à chaque mouvement, d'où des blocages de 50-60 ms pendant le défilement des longues demandes.
 
 ⚙️ Configuration (Page d'Options)
-L'extension est entièrement personnalisable. Faites un Clic-droit sur l'icône de l'extension > Options pour :
+L'extension est entièrement personnalisable : bouton « ⚙ Toolkit » dans l'en-tête d'Animex (à côté des langues), ou clic droit sur l'icône de l'extension > Options. Les réglages s'enregistrent automatiquement. On peut notamment :
 
 Modifier le modèle d'email : Changez le texte par défaut inséré dans les avis de commission.
 

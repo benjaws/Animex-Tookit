@@ -1,110 +1,201 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title>Options Animex Toolkit</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Réglages · Animex Toolkit</title>
   <style>
-    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; width: 500px; }
-    h2 { color: #2c3e50; border-bottom: 2px solid #eee; padding-bottom: 10px; }
-    h3 { margin-top: 20px; margin-bottom: 10px; color: #0078D4; font-size: 1.1em; }
-    label { font-weight: bold; display: block; margin-bottom: 5px; }
-    textarea { width: 100%; height: 150px; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-family: monospace; resize: vertical; }
-    .note { font-size: 0.85em; color: #666; margin-bottom: 15px; display: block; }
-    button { background-color: #0078D4; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-size: 14px; margin-top: 20px; }
-    button:hover { background-color: #005a9e; }
-    #status { margin-left: 10px; color: green; font-weight: bold; opacity: 0; transition: opacity 0.5s; }
-    .checkbox-container { margin-bottom: 8px; }
-    .checkbox-container input { margin-right: 10px; }
-    .checkbox-container label { display: inline; font-weight: normal; }
+    :root {
+      --fond: #f5f6f8; --carte: #fff; --carte-2: #fafbfc; --texte: #1a1d23; --doux: #6b7280; --tres-doux: #9ca3af;
+      --ligne: #e7e9ee; --ligne-forte: #d6dae1; --accent: #4f46e5; --accent-fonce: #4338ca; --accent-clair: #eef0ff;
+      --vert: #047857; --vert-fond: #e3f6ee; --orange: #b45309; --orange-fond: #fdf1df; --rouge: #b42318; --rouge-fond: #fdebe3;
+      --police: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--fond); color: var(--texte); font: 14px/1.5 var(--police); -webkit-font-smoothing: antialiased; }
+    .page { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+    body.panneau .page { padding: 16px 16px 40px; }
+
+    header.tete { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    header.tete h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; flex: 1; }
+    body.panneau header.tete { display: none; }
+    #status { font-size: 12.5px; font-weight: 600; color: var(--vert); background: var(--vert-fond); border-radius: 999px; padding: 3px 10px; opacity: 0; transition: opacity .3s; }
+    #status.visible { opacity: 1; }
+
+    nav.sommaire { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 0; margin-bottom: 8px; background: var(--fond); }
+    nav.sommaire a { font-size: 12.5px; font-weight: 600; color: var(--doux); text-decoration: none; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--ligne); background: var(--carte); }
+    nav.sommaire a:hover { color: var(--accent); border-color: var(--accent); }
+    nav.sommaire .etat-panneau { margin-left: auto; align-self: center; }
+
+    section.carte { background: var(--carte); border: 1px solid var(--ligne); border-radius: 12px; margin-bottom: 14px; overflow: hidden; scroll-margin-top: 54px; }
+    section.carte > h2 { margin: 0; padding: 12px 16px; font-size: 15px; font-weight: 700; border-bottom: 1px solid var(--ligne); background: var(--carte-2); }
+    section.carte > h2 small { font-weight: 400; color: var(--doux); font-size: 12.5px; margin-left: 6px; }
+    .reglage { padding: 12px 16px; border-top: 1px solid #f0f1f4; }
+    .reglage:first-of-type { border-top: none; }
+    .reglage.bascule { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; }
+    .reglage .nom { font-weight: 600; }
+    .reglage .aide { grid-column: 1; color: var(--doux); font-size: 12.5px; margin: 2px 0 0; }
+    .reglage .aide code, .note code { font-size: 12px; background: var(--carte-2); border: 1px solid var(--ligne); border-radius: 4px; padding: 0 4px; }
+    .pastille { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 0 7px; margin-left: 6px; vertical-align: 1px; background: var(--orange-fond); color: var(--orange); }
+    .pastille.reseau { background: var(--accent-clair); color: var(--accent); }
+
+    /* Interrupteur */
+    .interrupteur { position: relative; width: 40px; height: 22px; grid-row: 1 / span 2; grid-column: 2; }
+    .interrupteur input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; z-index: 1; }
+    .interrupteur span { position: absolute; inset: 0; border-radius: 999px; background: var(--ligne-forte); transition: background .15s; }
+    .interrupteur span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+    .interrupteur input:checked + span { background: var(--accent); }
+    .interrupteur input:checked + span::after { transform: translateX(18px); }
+    .interrupteur input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    label.champ { display: block; font-weight: 600; margin-bottom: 4px; }
+    input[type="text"], textarea { width: 100%; font: inherit; color: inherit; border: 1px solid var(--ligne-forte); border-radius: 8px; padding: 8px 10px; background: var(--carte); }
+    input[type="text"]:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-clair); }
+    textarea { min-height: 120px; resize: vertical; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13px; }
+    .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13px; }
+    .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 560px) { .deux { grid-template-columns: 1fr; } }
+    .note { color: var(--doux); font-size: 12.5px; margin: 6px 0 0; }
+    .avertissement { color: var(--orange); background: var(--orange-fond); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-top: 8px; }
+    .boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+    button { font: inherit; font-weight: 600; font-size: 13px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--ligne-forte); background: var(--carte); color: var(--texte); cursor: pointer; }
+    button:hover { border-color: var(--tres-doux); background: var(--carte-2); }
+    button.primaire { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primaire:hover { background: var(--accent-fonce); }
+    button.danger { color: var(--rouge); border-color: transparent; background: transparent; height: 26px; padding: 0 8px; }
+    button.danger:hover { background: var(--rouge-fond); }
+    #ntfyStatut, #baseEtat { font-size: 12.5px; color: var(--doux); }
+    #ntfyEnAttente table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+    #ntfyEnAttente th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--doux); font-weight: 600; padding: 4px 6px 4px 0; }
+    #ntfyEnAttente td { padding: 5px 6px 5px 0; border-top: 1px solid var(--ligne); }
+    h3.sous { margin: 14px 0 0; font-size: 13px; font-weight: 700; }
+    footer.pied { color: var(--tres-doux); font-size: 12px; text-align: center; margin-top: 18px; }
   </style>
 </head>
 <body>
-  <h2>⚙️ Configuration Animex</h2>
+<div class="page">
+  <header class="tete">
+    <h1>⚙️ Réglages d'Animex Toolkit</h1>
+    <span id="status" role="status">Enregistré ✓</span>
+  </header>
 
-  <h3>🗂️ Base des licences</h3>
-  <span class="note">La page de la base (<code>licences.html</code>) et son fichier <code>.json</code> sont sur le disque réseau. Indiquez ici le chemin de la page : le bouton 📂 Base sur Animex l'ouvrira.</span>
-  <label for="cheminBase">Chemin de licences.html :</label>
-  <input type="text" id="cheminBase" style="width: 100%; padding: 8px; margin: 6px 0; font-family: monospace;" placeholder="\\serveur\partage\Licences\licences.html  ou  Z:\Licences\licences.html">
-  <button id="baseEnregistrer" type="button" style="margin-top: 6px;">Enregistrer le chemin</button>
-  <button id="baseOuvrir" type="button" style="margin-top: 6px;">Ouvrir la base</button>
-  <div id="baseEtat" class="note" style="margin-top:6px;"></div>
-  <span class="note">⚠️ Pour que la base parle à Animex : <b>chrome://extensions</b> → Animex Toolkit → Détails → activer <b>« Autoriser l'accès aux URL de fichier »</b>.</span>
+  <nav class="sommaire" aria-label="Sections">
+    <a href="#apparence">Apparence</a>
+    <a href="#taches">Liste des tâches</a>
+    <a href="#commission">Commission</a>
+    <a href="#rappels">Rappels</a>
+    <a href="#base">Base des licences</a>
+    <a href="#avance">Avancé</a>
+    <span class="etat-panneau"></span>
+  </nav>
 
-  <h3>📧 Template Commission</h3>
-  <label for="template">Modèle d'email :</label>
-  <span class="note">Utilisez <strong>{FULLNAME}</strong> pour insérer votre nom.</span>
-  <textarea id="template"></textarea>
+  <section class="carte" id="apparence">
+    <h2>🎨 Apparence</h2>
+    <div class="reglage bascule">
+      <div class="nom">Interface modernisée</div>
+      <label class="interrupteur"><input type="checkbox" id="interfaceModerne" aria-label="Interface modernisée"><span></span></label>
+      <p class="aide">Police, cartes, tableaux et boutons repensés. Uniquement l'apparence : Animex fonctionne pareil.</p>
+    </div>
+    <div class="reglage bascule">
+      <div class="nom">Défilement allégé <span class="pastille">au rechargement</span></div>
+      <label class="interrupteur"><input type="checkbox" id="defilementAllege" aria-label="Défilement allégé"><span></span></label>
+      <p class="aide">Les longues demandes défilent sans saccades : Animex ne recalcule la page qu'une fois toutes les 150 ms. Le menu latéral suit avec un léger retard.</p>
+    </div>
+    <div class="reglage bascule">
+      <div class="nom">Nouveautés de l'extension sur la page d'accueil</div>
+      <label class="interrupteur"><input type="checkbox" id="nouveautesAccueil" aria-label="Nouveautés sur la page d'accueil"><span></span></label>
+      <p class="aide">Encart dans la colonne « Welcome » de la page d'accueil d'Animex.</p>
+    </div>
+  </section>
 
-  <h3>👥 Commissaires</h3>
-  <label for="commissairesListe">Noms proposés dans les deux menus au-dessus de l'avis (un par ligne, « Prénom Nom ») :</label>
-  <span class="note">S'ajoutent aux membres que le portail renvoie une fois les commissaires validés.</span>
-  <textarea id="commissairesListe" style="height: 110px;"></textarea>
-  <label for="president" style="margin-top:10px;">Président de la commission :</label>
-  <input type="text" id="president" style="width: 100%; padding: 8px; margin: 6px 0;" placeholder="Daniele Roppolo">
-  <label for="presidentSuppleant">Remplaçant quand le président n'y est pas :</label>
-  <input type="text" id="presidentSuppleant" style="width: 100%; padding: 8px; margin: 6px 0;" placeholder="Annick Clerc Bérod">
-  <span class="note">Colonne « Président » de la base : le président s'il fait partie des membres de la commission de la licence, sinon le remplaçant. Le président n'est pas compté dans 1er / 2ème comm.</span>
+  <section class="carte" id="taches">
+    <h2>📋 Liste des tâches</h2>
+    <div class="reglage bascule">
+      <div class="nom">Colonne « DG » <span class="pastille reseau">appels au portail</span></div>
+      <label class="interrupteur"><input type="checkbox" id="tachesDG" aria-label="Colonne DG"><span></span></label>
+      <p class="aide">Degré de sévérité de chaque demande, à côté de « Object title ».</p>
+    </div>
+    <div class="reglage bascule">
+      <div class="nom">Colonne « Reçue par » <span class="pastille reseau">appels au portail</span></div>
+      <label class="interrupteur"><input type="checkbox" id="tachesRecuPar" aria-label="Colonne Reçue par"><span></span></label>
+      <p class="aide">Qui a reçu le dossier en premier. Lu une fois par demande, puis gardé.</p>
+    </div>
+    <div class="reglage bascule">
+      <div class="nom">Masquer la colonne « Target date »</div>
+      <label class="interrupteur"><input type="checkbox" id="hideTargetDate" aria-label="Masquer Target date"><span></span></label>
+    </div>
+    <div class="reglage bascule">
+      <div class="nom">Masquer la colonne « Type »</div>
+      <label class="interrupteur"><input type="checkbox" id="hideType" aria-label="Masquer Type"><span></span></label>
+    </div>
+  </section>
 
-  <h3>🎨 Apparence</h3>
-  <div class="checkbox-container">
-    <input type="checkbox" id="interfaceModerne">
-    <label for="interfaceModerne"><strong>Interface modernisée</strong> d'Animex (police, cartes, tableaux et boutons repensés)</label>
-  </div>
-  <span class="note">Uniquement l'apparence : le fonctionnement d'Animex ne change pas. Appliquée tout de suite aux onglets ouverts après « Enregistrer ».</span>
-  <div class="checkbox-container">
-    <input type="checkbox" id="defilementAllege">
-    <label for="defilementAllege"><strong>Défilement allégé</strong> dans les longues demandes</label>
-  </div>
-  <span class="note">Animex recalcule la page à chaque mouvement de défilement, ce qui la fait saccader. Avec cette option, ce recalcul n'a lieu qu'une fois toutes les 150 ms : le menu latéral et l'en-tête suivent avec un léger retard. Prend effet au rechargement de l'onglet Animex.</span>
+  <section class="carte" id="commission">
+    <h2>👥 Commission <small>mail SEND EMAIL et menus des commissaires</small></h2>
+    <div class="reglage">
+      <label class="champ" for="template">Modèle de mail à la commission</label>
+      <textarea id="template"></textarea>
+      <p class="note"><code>{FULLNAME}</code> est remplacé par votre nom.</p>
+    </div>
+    <div class="reglage">
+      <label class="champ" for="commissairesListe">Commissaires proposés dans les menus</label>
+      <textarea id="commissairesListe" style="min-height: 100px; font-family: inherit; font-size: 14px;" placeholder="Un par ligne, « Prénom Nom »"></textarea>
+      <p class="note">S'ajoutent aux membres que le portail renvoie une fois les commissaires validés.</p>
+    </div>
+    <div class="reglage">
+      <div class="deux">
+        <div><label class="champ" for="president">Président</label><input type="text" id="president" placeholder="Daniele Roppolo"></div>
+        <div><label class="champ" for="presidentSuppleant">Remplaçant</label><input type="text" id="presidentSuppleant" placeholder="Annick Clerc Bérod"></div>
+      </div>
+      <p class="note">Colonne « Président » de la base : le président s'il est membre de la commission de la licence, sinon son remplaçant. Il n'est pas compté dans 1er / 2ème comm.</p>
+    </div>
+  </section>
 
-  <div class="checkbox-container">
-    <input type="checkbox" id="nouveautesAccueil">
-    <label for="nouveautesAccueil">Afficher les <strong>nouveautés de l'extension</strong> sur la page d'accueil d'Animex</label>
-  </div>
+  <section class="carte" id="rappels">
+    <h2>🔔 Rappels sur le téléphone <small>ntfy</small></h2>
+    <div class="reglage">
+      <p class="note" style="margin-top:0">Au clic sur SEND EMAIL, une notification est programmée 30 jours plus tard, à 9 h. Laisser vide pour désactiver. Le nom du canal sert de mot de passe : prenez-le long et aléatoire.</p>
+      <div class="deux" style="margin-top:10px">
+        <div><label class="champ" for="ntfyTopic">Canal</label><input type="text" id="ntfyTopic" class="mono" placeholder="animex-…"></div>
+        <div><label class="champ" for="ntfyServeur">Serveur</label><input type="text" id="ntfyServeur" class="mono" placeholder="https://ntfy.sh"></div>
+      </div>
+      <div class="boutons">
+        <button id="ntfyGenerer" type="button">Générer un canal</button>
+        <button id="ntfyTest" type="button">Envoyer un test</button>
+        <span id="ntfyStatut"></span>
+      </div>
+      <h3 class="sous">Rappels enregistrés</h3>
+      <div id="ntfyEnAttente"></div>
+    </div>
+  </section>
 
-  <h3>📊 Nettoyage des Tableaux</h3>
-  <div class="checkbox-container">
-    <input type="checkbox" id="hideTargetDate">
-    <label for="hideTargetDate">Masquer la colonne <strong>TARGET DATE</strong></label>
-  </div>
-  <div class="checkbox-container">
-    <input type="checkbox" id="hideType">
-    <label for="hideType">Masquer la colonne <strong>TYPE</strong></label>
-  </div>
+  <section class="carte" id="base">
+    <h2>🗂️ Base des licences</h2>
+    <div class="reglage">
+      <label class="champ" for="cheminBase">Chemin de <code>licences.html</code> sur le disque réseau</label>
+      <input type="text" id="cheminBase" class="mono" placeholder="\\serveur\partage\Licences\licences.html  ou  Z:\Licences\licences.html">
+      <div class="boutons">
+        <button id="baseEnregistrer" type="button">Enregistrer le chemin</button>
+        <button id="baseOuvrir" type="button" class="primaire">Ouvrir la base</button>
+        <span id="baseEtat"></span>
+      </div>
+      <p class="avertissement">Pour que la base parle à Animex : <b>chrome://extensions</b> → Animex Toolkit → Détails → activer <b>« Autoriser l'accès aux URL de fichier »</b>.</p>
+    </div>
+  </section>
 
-  <h3>📋 Liste des tâches</h3>
-  <span class="note">Colonnes ajoutées à côté de « Object title ». Elles sont lues sur Animex (quelques appels au portail) : laissez décoché si vous n'en avez pas besoin.</span>
-  <div class="checkbox-container">
-    <input type="checkbox" id="tachesDG">
-    <label for="tachesDG">Afficher le <strong>degré de sévérité</strong> (DG)</label>
-  </div>
-  <div class="checkbox-container">
-    <input type="checkbox" id="tachesRecuPar">
-    <label for="tachesRecuPar">Afficher <strong>qui a reçu</strong> le dossier (« Reçue par »)</label>
-  </div>
+  <section class="carte" id="avance">
+    <h2>🛠️ Avancé</h2>
+    <div class="reglage bascule">
+      <div class="nom">Cours : recopier les jours demandés dans les jours approuvés</div>
+      <label class="interrupteur"><input type="checkbox" id="enableAutoCopy" aria-label="Recopier les jours demandés"><span></span></label>
+      <p class="aide">Sur la fiche d'un cours, « requestedDays » est recopié dans « approvedDays ».</p>
+    </div>
+  </section>
 
-  <h3>⚙️ Options Avancées</h3>
-  <div class="checkbox-container">
-    <input type="checkbox" id="enableAutoCopy">
-    <label for="enableAutoCopy">Activer copie automatique de <strong>requestedDays</strong> → <strong>approvedDays</strong></label>
-  </div>
+  <footer class="pied">Les réglages sont enregistrés automatiquement et suivent votre profil Chrome. <span id="version"></span></footer>
+</div>
 
-  <h3>🔔 Rappel commission (ntfy)</h3>
-  <span class="note">Au clic sur SEND EMAIL, une notification est programmée 30 jours plus tard, à 9 h. Laisser vide pour désactiver. Le nom du canal sert de mot de passe : prends-le long et aléatoire.</span>
-  <label for="ntfyTopic">Canal ntfy :</label>
-  <input type="text" id="ntfyTopic" style="width: 100%; padding: 8px; margin: 6px 0; font-family: monospace;" placeholder="animex-…">
-  <label for="ntfyServeur">Serveur :</label>
-  <input type="text" id="ntfyServeur" style="width: 100%; padding: 8px; margin: 6px 0; font-family: monospace;" placeholder="https://ntfy.sh">
-  <button id="ntfyGenerer" type="button" style="margin-top: 6px;">Générer un canal</button>
-  <button id="ntfyTest" type="button" style="margin-top: 6px;">Envoyer un test</button>
-  <span id="ntfyStatut" class="note"></span>
-  <h4 style="margin-bottom: 4px;">Rappels enregistrés</h4>
-  <div id="ntfyEnAttente" style="margin-top: 4px;"></div>
-
-  <button id="save">Enregistrer</button>
-  <span id="status">Sauvegardé !</span>
-
-  <script src="options.js"></script>
-  <script src="options-base.js"></script>
+<script src="options.js"></script>
+<script src="options-base.js"></script>
 </body>
 </html>

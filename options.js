@@ -34,8 +34,9 @@ function saveOptions() {
     ,ntfyServeur: document.getElementById('ntfyServeur').value.trim()
   }, () => {
     const status = document.getElementById('status');
-    status.style.opacity = '1';
-    setTimeout(() => status.style.opacity = '0', 1500);
+    status.classList.add('visible');
+    clearTimeout(saveOptions._minuteur);
+    saveOptions._minuteur = setTimeout(() => status.classList.remove('visible'), 1500);
   });
 }
 
@@ -75,13 +76,40 @@ function restoreOptions() {
 }
 
 document.addEventListener('DOMContentLoaded', restoreOptions);
-document.getElementById('save').addEventListener('click', saveOptions);
+
+// Enregistrement automatique : tout de suite pour les interrupteurs, après une
+// courte pause de frappe pour les champs texte. (Le chemin de la base a ses
+// propres boutons, voir options-base.js.)
+let _minuteurSaisie = null;
+document.addEventListener('change', (e) => {
+  if (!e.target.id || e.target.id === 'cheminBase') return;
+  clearTimeout(_minuteurSaisie);
+  saveOptions();
+});
+document.addEventListener('input', (e) => {
+  if (!e.target.id || e.target.id === 'cheminBase' || e.target.type === 'checkbox') return;
+  clearTimeout(_minuteurSaisie);
+  _minuteurSaisie = setTimeout(saveOptions, 700);
+});
+
+// Affichée dans Animex (panneau latéral) : présentation compacte, Échap ferme.
+const enPanneau = new URLSearchParams(location.search).has('panneau');
+if (enPanneau) {
+  document.body.classList.add('panneau');
+  const etat = document.querySelector('.etat-panneau');
+  if (etat) etat.appendChild(document.getElementById('status'));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') parent.postMessage({ source: 'animex-toolkit-reglages', type: 'fermer' }, '*');
+  });
+}
+document.getElementById('version').textContent = 'Version ' + chrome.runtime.getManifest().version + '.';
 
 // ntfy : canal aléatoire, test, et rappels en attente
 document.getElementById('ntfyGenerer').addEventListener('click', () => {
   const octets = crypto.getRandomValues(new Uint8Array(12));
   document.getElementById('ntfyTopic').value = 'animex-' + Array.from(octets, o => o.toString(16).padStart(2, '0')).join('');
-  document.getElementById('ntfyStatut').textContent = ' Pense à Enregistrer, puis abonne-toi à ce canal dans l’app ntfy.';
+  document.getElementById('ntfyStatut').textContent = 'Canal créé et enregistré : abonnez-vous-y dans l’app ntfy.';
+  saveOptions();
 });
 
 document.getElementById('ntfyTest').addEventListener('click', () => {
@@ -102,19 +130,16 @@ function afficherRappels() {
     const zone = document.getElementById('ntfyEnAttente');
     zone.textContent = '';
     const liste = Object.entries(rappelsCommission).sort((a, b) => a[1].echeance - b[1].echeance);
-    if (!liste.length) { zone.textContent = 'Aucun rappel enregistré.'; return; }
+    if (!liste.length) { zone.innerHTML = '<p class="note">Aucun rappel enregistré.</p>'; return; }
 
     const table = document.createElement('table');
-    table.style.cssText = 'width: 100%; border-collapse: collapse; font-size: 13px;';
-    table.innerHTML = '<tr style="text-align: left;"><th>Dossier</th><th>Mail envoyé</th><th>Rappel</th><th>État</th><th></th></tr>';
+    table.innerHTML = '<tr><th>Dossier</th><th>Mail envoyé</th><th>Rappel</th><th>État</th><th></th></tr>';
     for (const [cle, r] of liste) {
       const tr = document.createElement('tr');
-      tr.style.borderTop = '1px solid #ddd';
       const cellules = [r.ref, new Date(r.envoyeLe).toLocaleDateString('fr-CH'), new Date(r.echeance).toLocaleDateString('fr-CH'),
         r.envoye ? 'confié à ntfy' : 'en attente'];
       for (const texte of cellules) {
         const td = document.createElement('td');
-        td.style.padding = '4px 6px 4px 0';
         td.textContent = texte;
         tr.appendChild(td);
       }
@@ -122,7 +147,7 @@ function afficherRappels() {
       const bouton = document.createElement('button');
       bouton.type = 'button';
       bouton.textContent = 'Supprimer';
-      bouton.style.cssText = 'margin: 0; padding: 3px 8px; font-size: 12px; background: #c62828;';
+      bouton.className = 'danger';
       bouton.addEventListener('click', () => {
         // Déjà confié à ntfy : il partira quand même, ntfy.sh ne permet pas de
         // l'annuler. On le dit plutôt que de laisser croire le contraire.

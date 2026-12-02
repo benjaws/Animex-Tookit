@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Animex Toolkit",
-  "version": "3.21",
+  "version": "3.22",
   "description": "Améliore l'interface Animex : Charges, Alertes GM/Sexe, Templates d'emails et Options personnalisables.",
   "icons": {
     "16": "icon16.png",
@@ -37,8 +37,12 @@
         "*://*/*login*",
         "*://*/*error*"
       ],
-      "css": ["theme-moderne.css"],
-      "js": ["theme.js"],
+      "css": [
+        "theme-moderne.css"
+      ],
+      "js": [
+        "theme.js"
+      ],
       "run_at": "document_start"
     },
     {
@@ -53,7 +57,9 @@
         "*://*/*login*",
         "*://*/*error*"
       ],
-      "js": ["defilement.js"],
+      "js": [
+        "defilement.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
     },
@@ -75,7 +81,8 @@
         "content.js",
         "licences.js",
         "nouveautes.js",
-        "mes-taches.js"
+        "mes-taches.js",
+        "reglages-panneau.js"
       ],
       "run_at": "document_idle"
     },
@@ -87,6 +94,17 @@
         "pont-base.js"
       ],
       "run_at": "document_end"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "options.html"
+      ],
+      "matches": [
+        "https://www.animex-ch.blv.admin.ch/*",
+        "https://www.animex-ch-t.blv.admin.ch/*"
+      ]
     }
   ]
 }

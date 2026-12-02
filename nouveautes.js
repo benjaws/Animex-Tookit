@@ -11,6 +11,12 @@
 
 const NOUVEAUTES = [
     {
+        version: '3.22', date: '2026-12-02', points: [
+            'Les réglages de l\'extension s\'ouvrent depuis Animex : bouton « ⚙ Toolkit » en haut à droite, à côté des langues.',
+            'Réglages rangés par thème et enregistrés automatiquement.',
+        ]
+    },
+    {
         version: '3.21', date: '2026-12-02', points: [
             'Nouvel onglet « Mes tâches » sur la page des tâches : délais de la commission, dossiers à traiter, chercheurs à relancer, Date Action de la base, fins de validité, et vos propres tâches.',
         ]

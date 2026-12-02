@@ -319,6 +319,7 @@ function lancerBouclePrincipale() {
         gererBadgeARetourner();
         if (typeof afficherNouveautes === 'function') afficherNouveautes();
         if (typeof afficherMesTaches === 'function') afficherMesTaches();
+        if (typeof afficherBoutonReglages === 'function') afficherBoutonReglages();
 
     }, 800); 
 }
