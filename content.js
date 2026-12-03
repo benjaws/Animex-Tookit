@@ -1907,6 +1907,14 @@ function telechargerCertificatDuModal() {
                         chrome.runtime.lastError.message);
                     return;
                 }
+                // Le lien d'Animex porte un href « javascript:… » : le
+                // téléchargement vient du gestionnaire Angular, et la
+                // navigation par défaut est bloquée par la CSP du portail
+                // (avertissement en console). On annule seulement cette
+                // navigation, le gestionnaire Angular s'exécute quand même.
+                if (/^\s*javascript:/i.test(lien.getAttribute('href') || '')) {
+                    lien.addEventListener('click', e => e.preventDefault(), { once: true });
+                }
                 lien.click();
             });
         });
